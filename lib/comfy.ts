@@ -1,6 +1,7 @@
 import { readFile, mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Comfy } from "@comfyorg/sdk";
+import { peakGb as vramPeak } from "./vram";
 
 // All ComfyUI traffic goes through here (Comfy SDK -> COMFY_BASE_URL). Server only.
 // A blank COMFY_BASE_URL means Comfy Cloud (the SDK's own rule), with COMFY_API_KEY as the key.
@@ -37,10 +38,110 @@ export type RunSpec = {
   edit?: (graph: Record<string, { class_type: string; inputs: Record<string, unknown> }>) => void; // reshape the graph before it is sent (e.g. one guide per keyframe)
 };
 
+// Local card guard: refuse before queue what cannot run here. Never on Comfy Cloud; never throws
+// for a ComfyUI that is down or answers oddly (submit then says what is down).
+const GB = 1024 ** 3;
+const MODEL_FILE = /\.(safetensors|ckpt|pt|pth|gguf|sft)$/i;
+type Graph = Record<string, { class_type: string; inputs: Record<string, unknown> }>;
+
+async function localJson(route: string): Promise<any | null> {
+  try {
+    const base = process.env.COMFYUI_URL ?? "http://127.0.0.1:8188";
+    const res = await fetch(`${base}${route}`, { signal: AbortSignal.timeout(3000), cache: "no-store" });
+    return res.ok ? await res.json() : null;
+  } catch {
+    return null;
+  }
+}
+
+// A model file the graph names that this ComfyUI does not list (ComfyUI would answer 422 value_not_in_list).
+async function missingModels(graph: Graph): Promise<string[]> {
+  const info = new Map<string, any>();
+  const missing = new Set<string>();
+  for (const node of Object.values(graph)) {
+    for (const [field, value] of Object.entries(node.inputs ?? {})) {
+      if (typeof value !== "string" || !MODEL_FILE.test(value)) continue;
+      if (!info.has(node.class_type)) info.set(node.class_type, await localJson(`/object_info/${encodeURIComponent(node.class_type)}`));
+      const spec = info.get(node.class_type)?.[node.class_type]?.input;
+      const options = (spec?.required?.[field] ?? spec?.optional?.[field])?.[0];
+      if (Array.isArray(options) && !options.includes(value)) missing.add(value);
+    }
+  }
+  return [...missing];
+}
+
+// Model family switch: two graphs are one family when they load a model file in common (the Qwen
+// edits share the Qwen edit weights; the LTX takes share the LTX transformer). When the next graph
+// shares none with the last, ComfyUI is told to unload, so the new family starts on an empty card.
+// Graphs that name no model file (crop, tags, parts) leave the last family as it was.
+let lastFamily: { workflow: string; models: Set<string> } | null = null;
+
+function modelFiles(graph: Graph): Set<string> {
+  const files = new Set<string>();
+  for (const node of Object.values(graph))
+    for (const value of Object.values(node.inputs ?? {})) if (typeof value === "string" && MODEL_FILE.test(value)) files.add(value);
+  return files;
+}
+
+async function freeOnFamilyChange(workflow: string, graph: Graph): Promise<void> {
+  if (onCloud()) return;
+  const models = modelFiles(graph);
+  if (!models.size) return;
+  const last = lastFamily;
+  lastFamily = { workflow, models };
+  if (!last || [...models].some((m) => last.models.has(m))) return;
+  console.log(`[comfy] /free: ${last.workflow} -> ${workflow} (model family changed)`);
+  try {
+    await fetch(`${process.env.COMFYUI_URL ?? "http://127.0.0.1:8188"}/free`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ unload_models: true, free_memory: true }),
+      signal: AbortSignal.timeout(10_000),
+    });
+  } catch (e) {
+    console.warn(`[comfy] /free failed: ${(e as Error).message}`);
+  }
+}
+
+// The last job the guard refused, for the Comfy status badge. On globalThis so the job runner and
+// the page see the same one; cleared when the next job passes the guard.
+export type VramRefusal = { workflow: string; peakGb: number; freeGb: number | null; missing: string[]; at: number };
+const refusals = globalThis as { __niflVramRefusal?: VramRefusal | null };
+export function lastVramRefusal(): VramRefusal | null {
+  return refusals.__niflVramRefusal ?? null;
+}
+
+/** Throws when the workflow's peak does not fit the card's free VRAM, or a model it names is not installed. Local only. */
+export async function checkVram(workflow: string, graph?: Graph, peakGb: number = vramPeak(workflow)): Promise<void> {
+  if (onCloud()) return;
+  const name = workflow.replace(/\.api\.json$/, "");
+  const refuse = (freeGb: number | null, missing: string[], message: string) => {
+    refusals.__niflVramRefusal = { workflow: name, peakGb, freeGb, missing, at: Date.now() };
+    return new Error(message);
+  };
+  const gone = graph ? await missingModels(graph) : [];
+  if (gone.length) throw refuse(null, gone, `${name} needs ${gone.join(", ")}, which is not installed in the local ComfyUI. Install it, or run on Comfy Cloud.`);
+  const dev = (await localJson("/system_stats"))?.devices?.find((d: { type?: string }) => d.type === "cuda") ?? null;
+  if (!dev) return;
+  const freeGb = ((dev.vram_free ?? 0) + (dev.torch_vram_free ?? 0)) / GB;
+  if (peakGb > freeGb) {
+    throw refuse(
+      freeGb,
+      [],
+      `${name} needs about ${peakGb.toFixed(1)} GB of VRAM but only ${freeGb.toFixed(1)} GB is free (card ${(dev.vram_total / GB).toFixed(1)} GB). Not queued: close what is using the card, or free ComfyUI models, then try again.`,
+    );
+  }
+  refusals.__niflVramRefusal = null;
+}
+
 export async function runWorkflow(spec: RunSpec): Promise<string[]> {
   const c = comfy();
   const graph = JSON.parse(await readFile(path.join(/* turbopackIgnore: true */ WORKFLOWS, spec.workflow), "utf8"));
   spec.edit?.(graph);
+  const checked: Graph = structuredClone(graph);
+  for (const [node, field, value] of spec.set ?? []) if (checked[node]) checked[node].inputs[field] = value;
+  await freeOnFamilyChange(spec.workflow, checked); // before the VRAM check, so the last family's weights don't count as used
+  await checkVram(spec.workflow, checked);
   const wf = c.workflows.fromJson(graph);
   for (const [node, field, value] of spec.set ?? []) wf.setInput(node, field, value);
   for (const [node, file] of spec.images ?? []) wf.setInput(node, "image", c.assets.fromFile(file));
