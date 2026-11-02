@@ -153,7 +153,7 @@ async function refine(id: string, which: number[], reroll = false) {
       await ctx.progress(`Painting key ${n + 1} of ${which.length}`);
       const outDir = path.join(path.dirname(abs(id, k.raw[i])), `key-${String(k.frames[i]).padStart(3, "0")}-${Date.now().toString(36)}`);
       const ref = i > 0 ? first : null;
-      // A shot that continues another starts on that take's last frame, as it is.
+      // A shot that continues another starts on that take's last frame, its face already matched (seedShot).
       const seeded = i === 0 && p.seededFrom ? abs(id, p.seededFrom.frame) : null;
       let [image] = seeded ? [seeded] : await runWorkflow({
         workflow: "01_edit.api.json",

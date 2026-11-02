@@ -2,7 +2,7 @@
 
 import { SectionNav } from "@/components/section-nav";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { Dices, Download, Link2, Lock, LockOpen, Plus, Trash2, X } from "lucide-react";
+import { Clapperboard, Dices, Download, Link2, Lock, LockOpen, Plus, Trash2, X } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { FadeImage } from "@/components/fade-image";
@@ -115,7 +115,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
   const [phase, setPhase] = useState<string | null>(null);
   const [count, setCount] = useState(2);
   const [keysFirst, setKeysFirst] = useState(false);
-  const generate = (tries: number, seed?: number) =>
+  const generate = (tries: number, seed?: number, draft = false) =>
     run(async () => {
       const c = shotCapturer();
       const form = new FormData();
@@ -133,7 +133,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
           frames.forEach((b, i) => form.set(`f${i}`, new File([b], `${i}.jpg`, { type: "image/jpeg" })));
         }
         setPhase("Sending");
-        await oneShotAction(props.projectId, form, { beats, tries, expression: expression || undefined, fromKey: character && fromKey, seed, line: character ? line : undefined, keysOnly: keysFirst && needsKeys && !props.ready });
+        await oneShotAction(props.projectId, form, { beats, tries, expression: expression || undefined, fromKey: character && fromKey, seed, line: character ? line : undefined, keysOnly: !draft && keysFirst && needsKeys && !props.ready, draft });
         setLine(undefined);
       } finally {
         setPhase(null);
@@ -219,7 +219,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
     advanced,
     onAdvanced: setAdvanced,
     setBeat: (id: "start" | "then" | "end", v: string) => setBeats((b) => ({ ...b, [id]: v })),
-    shot: { label: phase ?? (running ? "Shooting…" : keysFirst && needsKeys && !props.ready ? "Paint frames" : "Shot"), busy: (pending && !running) || !!phase, disabled: !canGenerate, title: `Draws and paints what is out of date (the frames, the camera guide), then shoots the takes: ${cost}`, onShot: () => generate(count), count, onCount: setCount, cost },
+    shot: { label: phase ?? (running ? "Shooting…" : keysFirst && needsKeys && !props.ready ? "Paint frames" : "Shot"), busy: (pending && !running) || !!phase, disabled: !canGenerate, title: `Draws and paints what is out of date (the frames, the camera guide), then shoots the takes: ${cost}`, onShot: () => generate(count), onDraft: () => generate(1, undefined, true), draftTitle: `One quick take at half size and about half the frames, to check the move before the full render; Shoot full on its card reruns it at 768x448 with the same seed`, count, onCount: setCount, cost },
     face,
   };
 
@@ -475,6 +475,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
                     <span className="flex items-center gap-1">
                       <span className="min-w-0 flex-1">
                         <span className="font-mono text-foreground">Take {i + 1}</span>
+                        {t.draft && " · draft, half size"}
                         {t.layout ? " · follows the camera guide" : /^[A-Z]_[A-Z]( |$)/.test(t.keys) ? ` · chained ${t.keys.split(" ").join(" + ")}` : t.kind === "character" ? " · held to the sheet" : ""}
                         {t.score && (
                           <span title={`Camera travel ${t.score.travel.toFixed(0)} px of flow; frames where something appears out of nowhere: ${t.score.popins} of ${t.frames}, worst spike ${t.score.worst.toFixed(1)} (steady: at most 10% and under 15)`}>
@@ -482,7 +483,13 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
                           </span>
                         )}
                       </span>
-                      {advanced && (
+                      {t.draft && (
+                        <Button size="sm" variant="outline" disabled={!canGenerate} onClick={() => generate(1, t.seed)} title={`Shoot this draft at full size (768x448, full length) with its seed ${t.seed}`}>
+                          <Clapperboard data-icon="inline-start" />
+                          Shoot full
+                        </Button>
+                      )}
+                      {advanced && !t.draft && (
                       <>
                       <Button size="sm" variant="ghost" disabled={!canGenerate} onClick={() => generate(1, t.seed)} title={`Shoot again with seed ${t.seed} and what is set now`}>
                         <Dices data-icon="inline-start" />
