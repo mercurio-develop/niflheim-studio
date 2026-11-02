@@ -191,10 +191,15 @@ export function allShots(p: Project): (ShotRef & ShotData & { active: boolean })
   });
 }
 
-// The reel: which shots, in what order, and how each joins the next (cut, a 0.5 s crossfade, or a
-// dip through black); export: the last MP4 made (scripts/reel.py) and what it was made from (key).
-export type Join = "cut" | "fade" | "dip";
-export type Reel = { order: string[]; joins: Join[]; export?: { video: string; seconds: number; key: string; at: string } };
+// The reel: which shots, in what order, and how each joins the next (cut, a 0.5 s crossfade, a
+// dip through black, or a seam: a 1 s LTX bridge from A's last frame to B's first, 03_seam);
+// export: the last MP4 made (scripts/reel.py) and what it was made from (key).
+// seams: every seam rendered, by the two clips it bridges (seamKey), so a new pick in one shot
+// renders only the seams on either side of it and a redo drops just that one.
+export type Join = "cut" | "fade" | "dip" | "seam";
+export type Seam = { video: string; a: string; b: string; seed: number; at: string };
+export const seamKey = (a: string, b: string) => `${a}|${b}`;
+export type Reel = { order: string[]; joins: Join[]; export?: { video: string; seconds: number; key: string; at: string }; seams?: Record<string, Seam> };
 
 // Autopilot: per shot what happens and how many takes; the steps it runs in order (keyframes, the
 // takes, the pick, then the reel), each with its state, so a reopened page resumes where it stopped.
