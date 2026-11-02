@@ -40,7 +40,9 @@ def call(path, data=None, headers=None):
 
 def upload(file: Path) -> str:
     b = uuid.uuid4().hex
-    body = (f"--{b}\r\nContent-Disposition: form-data; name=\"image\"; filename=\"{file.name}\"\r\nContent-Type: image/png\r\n\r\n").encode()
+    # Every key of a project is called fixed.png: one shared name made every LoadImage read one file.
+    name = f"ab-{uuid.uuid4().hex}-{file.name}"
+    body = (f"--{b}\r\nContent-Disposition: form-data; name=\"image\"; filename=\"{name}\"\r\nContent-Type: image/png\r\n\r\n").encode()
     body += file.read_bytes() + f"\r\n--{b}\r\nContent-Disposition: form-data; name=\"overwrite\"\r\n\r\ntrue\r\n--{b}--\r\n".encode()
     return json.loads(call("/upload/image", body, {"Content-Type": f"multipart/form-data; boundary={b}"}))["name"]
 
@@ -92,7 +94,7 @@ def main():
     a.add_argument("--data", default=str(ROOT / "data"))
     a.add_argument("--seeds", type=int, nargs=3, default=[11, 22, 33])
     a.add_argument("--out", default=str(ROOT / "output" / "camera-ab"))
-    a.add_argument("--dry", action="store_true", help="write the prompts only")
+    a.add_argument("--dry", action="store_true", help="write the prompts and upload the keys (prints their names); shoot nothing")
     o = a.parse_args()
     d = Path(o.data) / "projects" / o.project
     p = json.loads((d / "project.json").read_text())
@@ -111,6 +113,10 @@ def main():
     out = Path(o.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / "prompts.json").write_text(json.dumps({"project": o.project, "seeds": o.seeds, "frames": length, "prompts": prompts}, indent=2))
+    if o.dry:
+        names = [upload(k) for k in keys]
+        print("uploaded:", *names, sep="\n  ")
+        assert len(set(names)) == len(names), "key names collide"
     for arm, text in prompts.items():
         for s in o.seeds:
             (out / f"{arm}-{s}.txt").write_text(text + "\n")
