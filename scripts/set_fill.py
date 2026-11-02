@@ -52,6 +52,12 @@ FLOOR_TOL = (0.08, 0.015)
 # the courtyard proof): the camera height is brought into this range (m) and the world with it,
 # so a 1.7 m character stands right against the set.
 EYE = (1.4, 1.9)
+# Paint only adds what the first stage lacks: a painted pixel that lifts to a point the painting's
+# camera would see in front of the first stage, or less than this behind a first-stage surface
+# (m, plus a share of its depth), is a copy of that object and goes. A hole beside a thin object
+# has its shape, Qwen paints the object again there, and lifted it stood as a second, smeared
+# bar stool in front of the counter (2026-11-02 coffee shop, docs/decisions/0001).
+BAND = (0.1, 0.02)
 
 
 def out(**kw):
@@ -346,6 +352,8 @@ def cmd_base(a):
             sky_n = int(sky.sum())
             sp = backproject(zs[sky], K, eye, xs[sky].astype(np.float64), ys[sky].astype(np.float64)).astype(np.float32)
             xyz, rgb = np.concatenate([xyz, sp]), np.concatenate([rgb, painting[sky]])
+    # What the painting's camera sees of the first stage, so add keeps every fill behind it.
+    np.save(os.path.join(a.dir, "depth0.npy"), render(xyz, rgb, K, eye)[1].astype(np.float32))
     # Level the world: floor at y = 0, y up, the painting's camera at eye height above it.
     start = level(floor) if floor else eye
     cam["c2w"] = start.tolist()
@@ -388,6 +396,35 @@ def depth_map(m, W, H):
     return z
 
 
+def first_stage(d, cam, z, K, c2w, on_floor):
+    """Pixels of a view whose lifted point belongs to the first stage's objects: seen from the
+    painting's camera it lies in front of what the painting shows there, or within BAND behind
+    it (the nearest surface over 5 x 5 px, so thin legs count). Painted floor lies on the plane,
+    so it only goes where it would stand in front. Off the painting's frame nothing is known."""
+    path = os.path.join(d, "depth0.npy")
+    if not os.path.exists(path):
+        return np.zeros_like(on_floor)
+    d0 = np.load(path)
+    H0, W0 = d0.shape
+    near = -ndimage.maximum_filter(np.where(np.isfinite(d0), -d0, -np.inf), size=5)
+    H, W = z.shape
+    ys, xs = np.mgrid[0:H, 0:W]
+    p = backproject(z, K, c2w, xs.astype(np.float64), ys.astype(np.float64))
+    start = np.array(cam.get("c2w", np.eye(4).tolist()))
+    pc = (p - start[:3, 3]) @ start[:3, :3]
+    zp = -pc[..., 2]
+    with np.errstate(divide="ignore", invalid="ignore"):
+        u = np.floor(cam["cx"] + cam["fx"] * pc[..., 0] / zp)
+        v = np.floor(cam["cy"] - cam["fy"] * pc[..., 1] / zp)
+    inside = (zp > 0.05) & (u >= 0) & (u < W0) & (v >= 0) & (v < H0)
+    ui, vi = np.where(inside, u, 0).astype(int), np.where(inside, v, 0).astype(int)
+    at, nr = d0[vi, ui], near[vi, ui]
+    with np.errstate(invalid="ignore"):
+        obj = zp < nr * (1 + BAND[1]) + BAND[0]
+        flat = zp < at * 0.98 - 0.05
+    return inside & np.isfinite(at) & np.where(on_floor, flat, obj)
+
+
 def cmd_add(a):
     cam, xyz, rgb = load_state(a.dir)
     view = json.load(open(os.path.join(a.view, "view.json")))
@@ -426,7 +463,19 @@ def cmd_add(a):
         z = np.where(on_floor, zf, z)
     # Only what was missing is new: the grown edge of the mask lies over pixels the stage already
     # has, and meshing it would put a second layer there. 1 px of overlap keeps the seam shut.
-    new = fill & np.isnan(known)
+    copy = fill & np.isnan(known) & first_stage(a.dir, cam, z, K, c2w, on_floor)
+    # A copy's pixels are a hole all the same, which only lies behind the object: they take the
+    # far side of the ring (the deepest known pixel nearby, not sky) and the colours around them,
+    # spread in, unless that too lands on the first stage.
+    if copy.any():
+        kz = np.where(np.isfinite(known) & (known < cam["far"] * 0.95), known, 0).astype(np.float32)
+        back = ndimage.maximum_filter(kz, size=4 * GROW + 1)
+        filled = cv2.inpaint(filled, copy.astype(np.uint8), 5, cv2.INPAINT_TELEA)
+        moved = copy & (back > 0)
+        z, on_floor = np.where(moved, back, z), on_floor & ~moved
+        copy &= ~moved | first_stage(a.dir, cam, z, K, c2w, on_floor)
+    new = fill & np.isnan(known) & ~copy
+    new = cv2.morphologyEx(new.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)).astype(bool)
     keep = cv2.dilate(new.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool) & fill
     # Qwen drifts the colours, and not evenly (a blue sky in one corner of a grey one): along the
     # grown edge, where both the render and the paint have the stage, their difference is
@@ -460,7 +509,7 @@ def cmd_add(a):
         np_ = backproject(z[new], K, c2w, xs[new].astype(np.float64), ys[new].astype(np.float64)).astype(np.float32)
         xyz, rgb = np.concatenate([xyz, np_]), np.concatenate([rgb, filled[new]])
         save_points(a.dir, xyz, rgb)
-    out(scale=float(s), shift=float(t), fit=int(ok.sum()), faces=kept, floor=int((new & on_floor).sum()))
+    out(scale=float(s), shift=float(t), fit=int(ok.sum()), faces=kept, floor=int((new & on_floor).sum()), copies=int(copy.sum()))
 
 
 def cmd_merge(a):
