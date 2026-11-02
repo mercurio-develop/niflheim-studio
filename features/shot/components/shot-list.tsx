@@ -11,7 +11,7 @@ import { SHOT_TYPES } from "../state";
 import { BoardToggle, FilmBoard, useBoard } from "./film-board";
 import { ChainToggle } from "./shot-chain";
 
-// A shot's row in the Film list: its number comes from the order, key 1 and the chosen take's frames
+// A shot's row in the Film list: its number comes from the order, one thumb (the chosen take's frames, else key 1)
 // are project files, line is what happens. state: running (its take is shooting), chosen (a take is
 // picked, ready for the reel), takes (shot, none chosen), keys (key 1 painted), empty.
 export type ShotState = "running" | "chosen" | "takes" | "keys" | "empty";
@@ -156,9 +156,10 @@ export function ShotList(props: { projectId: string; shots: ShotListRow[]; joins
             >
               <span className="w-4 shrink-0 text-center font-mono text-muted-foreground">{i + 1}</span>
               <button type="button" aria-current={s.active || undefined} disabled={busy} onClick={() => (props.onPlay?.(s.id), !s.active && run(() => selectShot(props.projectId, s.id)))} title={`${s.name}${links[s.id] ? ` · ${links[s.id]}` : ""} (drag, or Alt+↑↓, to move it)`} className="flex min-w-0 flex-1 items-center gap-2 text-left">
-                {s.key1 ? (
+                {/* One thumb: the chosen take, else key 1. The other takes are the versions, in the rail. */}
+                {s.chosen || s.key1 ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={file(s.key1)} alt="" className="aspect-[768/448] w-14 shrink-0 rounded-sm border bg-black object-cover" />
+                  <img src={file(s.chosen || s.key1!)} alt={s.chosen ? "The chosen take" : ""} className={cn("aspect-[768/448] w-14 shrink-0 rounded-sm border bg-black object-cover", s.chosen && "object-left")} />
                 ) : (
                   <span aria-label="No key 1 yet" className="aspect-[768/448] w-14 shrink-0 rounded-sm border border-dashed" />
                 )}
@@ -170,12 +171,6 @@ export function ShotList(props: { projectId: string; shots: ShotListRow[]; joins
                   <span className={cn("truncate", s.active && "text-foreground")}>{s.line || s.name}</span>
                 </span>
                 <State state={s.state} />
-                {s.chosen ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={file(s.chosen)} alt="The chosen take" className="aspect-[768/448] w-10 shrink-0 rounded-sm border bg-black object-cover object-left" />
-                ) : (
-                  <span aria-label="No take chosen" className="aspect-[768/448] w-10 shrink-0 rounded-sm border border-dashed" />
-                )}
               </button>
               {s.active && (
                 <span className="flex shrink-0 flex-col">
