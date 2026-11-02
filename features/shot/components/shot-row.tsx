@@ -13,6 +13,7 @@ import { SHOT_TYPES } from "../state";
 import { slug } from "../ingredients";
 import type { CameraBridge } from "./shot-camera";
 import { CameraTiles, SizeCards, useOptionThumbs } from "./option-cards";
+import { FROM_SHELF, FROM_WHO, carries } from "./asset-shelf";
 import { OptionalDetails, PaceMeter, PopChip, WhatHappens, type Detail, type Mention } from "./composer";
 
 export type Says = { who: string; text: string };
@@ -56,6 +57,7 @@ export function ShotRow(props: {
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const [open, setOpen] = useState<string | null>(null);
+  const [over, setOver] = useState(false);
   const opener = (id: string) => ({ open: open === id, onOpen: (o: boolean) => setOpen(o ? id : null) });
   const thumbs = useOptionThumbs(props.camera?.thumbs ?? null);
   useEffect(() => {
@@ -135,9 +137,39 @@ export function ShotRow(props: {
         </div>
       )}
       <div className="flex flex-wrap items-center gap-1.5">
+        {/* Who takes a thumb dropped from the shelf (in the shot); a chip dragged off it goes out. */}
+        <div
+          role="group"
+          aria-label="Who"
+          onDragOver={(e) => {
+            if (props.locked || !(carries(e, FROM_SHELF) || carries(e, FROM_WHO))) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = carries(e, FROM_SHELF) ? "copy" : "move";
+            setOver(carries(e, FROM_SHELF));
+          }}
+          onDragLeave={() => setOver(false)}
+          onDrop={(e) => {
+            setOver(false);
+            e.preventDefault();
+            const id = e.dataTransfer.getData(FROM_SHELF);
+            if (props.locked || !props.cast.some((c) => c.id === id && !c.on)) return;
+            props.onCast(id, true);
+          }}
+          className={cn("flex flex-wrap items-center gap-1.5 rounded-md ring-primary", over && "ring-2")}
+        >
         <span className="mr-0.5 text-xs text-muted-foreground">Who</span>
         {props.cast.map((x) => (
-          <PopChip key={x.id} {...opener(`who:${x.id}`)} on={x.on} label={`${x.name}${props.subject === x.id ? " ★" : ""}`} title={x.name} disabled={props.locked}>
+          // An on chip drags: let go where nothing takes it (dropEffect none) or on the shelf and it goes out.
+          <div
+            key={x.id}
+            draggable={!props.locked && x.on}
+            onDragStart={(e) => {
+              e.dataTransfer.setData(FROM_WHO, x.id);
+              e.dataTransfer.effectAllowed = "move";
+            }}
+            onDragEnd={(e) => e.dataTransfer.dropEffect === "none" && !props.locked && props.onCast(x.id, false)}
+          >
+          <PopChip {...opener(`who:${x.id}`)} on={x.on} label={`${x.name}${props.subject === x.id ? " ★" : ""}`} title={x.on ? `${x.name}: drag off Who to take out` : x.name} disabled={props.locked}>
             <label className="flex items-center gap-2">
               <input type="checkbox" checked={x.on} onChange={() => props.onCast(x.id, !x.on)} className="accent-primary" />
               In this shot
@@ -150,7 +182,9 @@ export function ShotRow(props: {
             )}
             {x.on && faceOf === x.id ? props.face : x.on && <span className="text-muted-foreground">The face is set on {mainOn ? "the main character" : "who the shot is about"}.</span>}
           </PopChip>
+          </div>
         ))}
+        </div>
         {roster.map((m) => (
           <button key={m.cid} type="button" disabled={props.locked || pending} onClick={() => place(m)} title={`Stand ${m.name} on the floor in front of the camera, beside the main character`} className={cn(chip(false), "inline-flex items-center gap-1 border-dashed")}>
             <Plus className="size-3" />

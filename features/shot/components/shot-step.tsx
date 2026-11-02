@@ -463,7 +463,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
         </div>
 
         <aside aria-label="Takes" className="flex min-w-0 flex-col gap-4">
-        <AssetShelf items={inShot} assets={camera?.assets ?? []} carried={pick.props} mainImage={props.faceRef ?? props.sheet} fileUrl={file} />
+        <AssetShelf items={inShot} assets={camera?.assets ?? []} carried={pick.props} mainImage={props.faceRef ?? props.sheet} fileUrl={file} onCast={setInShotAction} locked={locked || running} />
         <TakesRail
           projectId={props.projectId}
           takes={takes}
