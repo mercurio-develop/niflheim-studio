@@ -9,9 +9,9 @@ import { Section } from "@/components/section";
 import { FogLoader } from "@/features/wizard/components/fog-loader";
 import { JobPoller } from "@/features/wizard/components/job-poller";
 import { RecordLine } from "@/features/wizard/components/job-status";
-import type { Job, Join, Keyframes, Shot, ShotKind, StageOff, Take, TakeGuide, TakeSetup } from "@/lib/store";
+import type { Job, Join, Keyframes, Shot, ShotKind, StageOff, TakeSetup } from "@/lib/store";
 import { goodTake } from "@/lib/score";
-import { addExpression, cancelShot, chainSegments, deleteTake, oneShot as oneShotAction, removeExpression, saveBeats, saveLine, inShotNames, setInShot, setShotKind } from "../actions/shot";
+import { addExpression, cancelShot, chainSegments, deleteTake, pickTake, oneShot as oneShotAction, removeExpression, saveBeats, saveLine, inShotNames, setInShot, setShotKind } from "../actions/shot";
 import { clayFrameMax, shootMissing } from "../state";
 import { shotCapturer, useCanCapture } from "./shot-keyframes";
 import { drawShotSheet, paintedFaces } from "../actions/sheet";
@@ -24,6 +24,8 @@ import { PickThumb, ShotFrameContext, type CameraBridge } from "./shot-camera";
 import type { Detail } from "./composer";
 import { SentLine } from "./sent-line";
 import { MakeAll } from "@/features/reel/components/make-all";
+import { GUIDES, guideOf, TakesRail } from "./takes-rail";
+import { restoreTake } from "../actions/shots";
 
 // Actions that only use what is in the keyframes: a prop the keys do not show makes LTX conjure it
 // mid-take (04_shot ACCEPT proof 6). Props go into the keyframes through @ in What happens.
@@ -36,10 +38,7 @@ const KINDS: { id: ShotKind; label: string; line: string }[] = [
 // What a shot can put in its own sheet: the character's painted expressions and poses, and the
 // scene's assets that have pictures.
 export type SheetChoices = { expressions: { id: string; label: string }[]; poses: { id: string; label: string }[]; props: { id: string; label: string }[] };
-// What guided a take, as saved (actions/shot.ts), or read from an older take's layout and kind.
-const GUIDES: Record<TakeGuide, string> = { sheet: "sheet only", "sheet+key1": "sheet + key 1", layout: "clay clip", keys: "keys" };
 const STAGE_OFF: Record<StageOff, string> = { moving: "a moving shot", keys: "the keys were missing or out of date", off: "Start from the first frame was off" };
-const guideOf = (t: Take): TakeGuide => t.guide ?? (t.layout ? "layout" : t.kind === "character" ? "sheet" : "keys");
 const EXPRESSIONS = ["calm", "smiling", "curious", "worried", "frightened", "angry", "sad", "determined"];
 
 // Step 03: set the shot's camera and walk (decision 0011), make the keyframes, say what the character does; LTX-2.5 shoots the shot's camera move, guided by its
@@ -112,8 +111,8 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
   const [phase, setPhase] = useState<string | null>(null);
   const [count, setCount] = useState(2);
   const [keysFirst, setKeysFirst] = useState(false);
-  const generate = (tries: number, seed?: number, draft = false) =>
-    run(async () => {
+  // use: what a take was made from (Recreate, Try again), shot instead of what is set now.
+  const shoot = async (tries: number, seed?: number, draft = false, use?: { beats: { start: string; then?: string; end?: string }; expression?: string }) => {
       const c = shotCapturer();
       const form = new FormData();
       try {
@@ -130,11 +129,21 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
           frames.forEach((b, i) => form.set(`f${i}`, new File([b], `${i}.jpg`, { type: "image/jpeg" })));
         }
         setPhase("Sending");
-        await oneShotAction(props.projectId, form, { beats, tries, expression: expression || undefined, fromKey: character && fromKey, seed, line: character ? line : undefined, keysOnly: !draft && keysFirst && needsKeys && !props.ready, draft });
+        await oneShotAction(props.projectId, form, { beats: use?.beats ?? beats, tries, expression: use ? use.expression : expression || undefined, fromKey: character && fromKey, seed, line: character ? line : undefined, keysOnly: !draft && keysFirst && needsKeys && !props.ready, draft });
         setLine(undefined);
       } finally {
         setPhase(null);
       }
+  };
+  const generate = (tries: number, seed?: number, draft = false) => run(() => shoot(tries, seed, draft));
+  // Recreate (its seed) and Try again (a new one): the shot is set back to what take i was made from, then shot.
+  const again = (i: number, seed?: number) =>
+    run(async () => {
+      const use = await restoreTake(props.projectId, i);
+      setBeats({ start: use.beats.start, then: use.beats.then ?? "", end: use.beats.end ?? "" });
+      setExpression(use.expression ?? "");
+      setLine(undefined);
+      await shoot(1, seed, false, use);
     });
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -406,25 +415,24 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
         </div>
 
         <aside aria-label="Takes" className="flex min-w-0 flex-col gap-4">
-        <div aria-label="The latest take" className="flex min-w-0 flex-col gap-2 rounded-lg border p-2">
-          <span className="text-xs text-muted-foreground">Latest take</span>
-          {running && props.job ? (
-            <div className="relative aspect-[768/448] overflow-hidden rounded-md border">
-              <FogLoader className="absolute inset-0" message={props.job.detail ?? "Shooting the take"} startedAt={props.job.startedAt} expected={expected * count} onCancel={() => cancelShot(props.projectId)} />
-            </div>
-          ) : last ? (
-            <>
-              <video key={last.video} src={file(last.video)} controls loop playsInline preload="metadata" className="aspect-[768/448] w-full rounded-md bg-black" />
-              <span className="text-xs text-muted-foreground">
-                <span className="font-mono text-foreground">Take {takes.length}</span>
-                {last.score && ` · ${goodTake(last.score, last.frames) ? "steady" : `something appears out of nowhere in ${last.score.popins} of ${last.frames} frames`}`}
-              </span>
-            </>
-          ) : (
-            <p className="text-xs text-muted-foreground">No takes yet. Shoot on the picture.</p>
-          )}
-          {error && <p className="text-xs text-destructive">{error}</p>}
-        </div>
+        <TakesRail
+          projectId={props.projectId}
+          takes={takes}
+          picked={props.shot?.picked}
+          busy={busy}
+          canShoot={canGenerate}
+          error={error}
+          onChoose={(i) => run(() => pickTake(props.projectId, i))}
+          onRecreate={(i) => again(i, takes[i].seed)}
+          onTryAgain={(i) => again(i)}
+          running={
+            running && props.job ? (
+              <div className="relative aspect-[768/448] overflow-hidden rounded-md border">
+                <FogLoader className="absolute inset-0" message={props.job.detail ?? "Shooting the take"} startedAt={props.job.startedAt} expected={expected * count} onCancel={() => cancelShot(props.projectId)} />
+              </div>
+            ) : null
+          }
+        />
         <Section id="takes" n="4" tone="bg-tone-cyan" title="Takes" line="Each take is a new video of this shot, so takes differ; every one is kept, checked for things that appear out of nowhere, and yours to download for your editor. Change something above and shoot again: each take says what changed."
           summary={takes.length ? `${takes.length} take${takes.length === 1 ? "" : "s"}` : "No takes yet"}
           actions={
