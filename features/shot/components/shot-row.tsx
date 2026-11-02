@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
+import { Plus } from "lucide-react";
 import { SIZES, type SizeId } from "@/lib/camera";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { chip } from "@/features/scene/components/chip";
+import { addCastMember, castToPlace } from "@/features/scene/actions/assets";
 import { setShotSize, shotSize } from "../actions/shots";
 
 type Beats = { start: string; then: string; end: string };
@@ -14,7 +16,9 @@ export type CastChip = { id: string; name: string; on: boolean };
 // The shot in one row at the top of the Film step: who is in it by name (always shown; a tap leaves
 // them out, ★ marks who it is about when the main character is out), its size (Long, Mid, Close-up,
 // Over-the-shoulder; a pick sets the framing and a gentle move on the stage) and what happens in
-// one line, then what one of them says (Says: who speaks, the words alone). Advanced is the shot's one fold: here it splits the line in three beats (first, as the camera moves, by the end); the shot page opens the rest of it with it.
+// one line, then what one of them says (Says: who speaks, the words alone). A roster character with a
+// finished turnaround who is not on the stage gets '+ place': it stands them on the floor beside the
+// main character, in front of the camera. Advanced is the shot's one fold: here it splits the line in three beats (first, as the camera moves, by the end); the shot page opens the rest of it with it.
 export function ShotRow(props: { projectId: string; move: string; seconds: number; locked?: boolean; cast: CastChip[]; subject: string | null; onCast: (id: string, on: boolean, star?: boolean) => void; beats: Beats; onBeat: (id: keyof Beats, v: string) => void; advanced: boolean; onAdvanced: (open: boolean) => void; says: Says; onSays: (s: Says) => void }) {
   const [size, setSize] = useState<SizeId | "">("");
   const [error, setError] = useState<string | null>(null);
@@ -22,6 +26,21 @@ export function ShotRow(props: { projectId: string; move: string; seconds: numbe
   useEffect(() => {
     shotSize(props.projectId).then((s) => setSize(s ?? ""), () => setSize(""));
   }, [props.projectId, props.move, props.seconds]);
+  const [roster, setRoster] = useState<{ cid: string; name: string }[]>([]);
+  const castKey = props.cast.map((x) => x.id).join(",");
+  useEffect(() => {
+    castToPlace(props.projectId).then(setRoster, () => setRoster([]));
+  }, [props.projectId, castKey]);
+  const place = (m: { cid: string; name: string }) =>
+    start(() =>
+      addCastMember(props.projectId, m.cid).then(
+        (r) => {
+          setError(r.placed ? null : `${m.name} is on the stage but this set has no floor: stand them in the Place step.`);
+          setRoster((xs) => xs.filter((x) => x.cid !== m.cid));
+        },
+        (e: Error) => setError(e.message),
+      ),
+    );
   const pick = (s: SizeId) => {
     setSize(s);
     start(() => setShotSize(props.projectId, s).then(() => setError(null), (e: Error) => setError(e.message)));
@@ -47,6 +66,13 @@ export function ShotRow(props: { projectId: string; move: string; seconds: numbe
               </button>
             )}
           </span>
+        ))}
+        {roster.map((m) => (
+          <button key={m.cid} type="button" disabled={props.locked || pending} onClick={() => place(m)} title={`Stand ${m.name} on the floor in front of the camera, beside the main character`} className={cn(chip(false), "inline-flex items-center gap-1 border-dashed")}>
+            <Plus className="size-3" />
+            {m.name}
+            <span className="text-muted-foreground">place</span>
+          </button>
         ))}
         {!names.length && <span className="text-xs text-destructive">Put someone or something in the shot.</span>}
       </div>
