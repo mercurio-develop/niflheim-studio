@@ -192,7 +192,7 @@ export type Autopilot = { plan: AutopilotShot[]; join: Join; steps: AutopilotSte
 // A project holds several characters. The first ("c1") is the top-level character, turnaround,
 // assets, poses and mesh, as projects always had; the others ("c2", "c3", ...) are cast members
 // with the same fields, so old projects load unchanged.
-export type CharacterData = Pick<Project, "character" | "turnaround" | "assets" | "poses" | "mesh" | "sheet">;
+export type CharacterData = Pick<Project, "character" | "turnaround" | "assets" | "poses" | "mesh" | "sheet" | "manner" | "voice">;
 export type CastMember = { id: string; name: string } & CharacterData;
 export const CID = /^c[0-9]{1,3}$/;
 
@@ -246,7 +246,9 @@ export type Project = {
   poses?: CharacterPose[]; // the character in other poses (running, angry), for shots to swap in
   mesh?: Mesh; // the character in 3D, made from the turnaround views
   sheet?: CharacterSheet; // the pictures of the Ingredients reference sheet (features/turnaround/actions/sheet.ts)
-  // character .. mesh above are the first character ("c1"); every other one lives in cast.
+  manner?: string; // how the character acts and speaks, in words (a take's audio follows it)
+  voice?: string; // what the character sounds like, in words
+  // character .. voice above are the first character ("c1"); every other one lives in cast.
   characterName?: string; // c1's own name once renamed; otherwise read from its prompt
   cast?: CastMember[];
   expressions?: string[]; // said in words for a take, added on Shots and shared by every shot
