@@ -70,6 +70,39 @@ async function missingModels(graph: Graph): Promise<string[]> {
   return [...missing];
 }
 
+// Model family switch: two graphs are one family when they load a model file in common (the Qwen
+// edits share the Qwen edit weights; the LTX takes share the LTX transformer). When the next graph
+// shares none with the last, ComfyUI is told to unload, so the new family starts on an empty card.
+// Graphs that name no model file (crop, tags, parts) leave the last family as it was.
+let lastFamily: { workflow: string; models: Set<string> } | null = null;
+
+function modelFiles(graph: Graph): Set<string> {
+  const files = new Set<string>();
+  for (const node of Object.values(graph))
+    for (const value of Object.values(node.inputs ?? {})) if (typeof value === "string" && MODEL_FILE.test(value)) files.add(value);
+  return files;
+}
+
+async function freeOnFamilyChange(workflow: string, graph: Graph): Promise<void> {
+  if (onCloud()) return;
+  const models = modelFiles(graph);
+  if (!models.size) return;
+  const last = lastFamily;
+  lastFamily = { workflow, models };
+  if (!last || [...models].some((m) => last.models.has(m))) return;
+  console.log(`[comfy] /free: ${last.workflow} -> ${workflow} (model family changed)`);
+  try {
+    await fetch(`${process.env.COMFYUI_URL ?? "http://127.0.0.1:8188"}/free`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ unload_models: true, free_memory: true }),
+      signal: AbortSignal.timeout(10_000),
+    });
+  } catch (e) {
+    console.warn(`[comfy] /free failed: ${(e as Error).message}`);
+  }
+}
+
 /** Throws when the workflow's peak does not fit the card's free VRAM, or a model it names is not installed. Local only. */
 export async function checkVram(workflow: string, graph?: Graph, peakGb: number = vramPeak(workflow)): Promise<void> {
   if (onCloud()) return;
@@ -92,6 +125,7 @@ export async function runWorkflow(spec: RunSpec): Promise<string[]> {
   spec.edit?.(graph);
   const checked: Graph = structuredClone(graph);
   for (const [node, field, value] of spec.set ?? []) if (checked[node]) checked[node].inputs[field] = value;
+  await freeOnFamilyChange(spec.workflow, checked); // before the VRAM check, so the last family's weights don't count as used
   await checkVram(spec.workflow, checked);
   const wf = c.workflows.fromJson(graph);
   for (const [node, field, value] of spec.set ?? []) wf.setInput(node, field, value);
