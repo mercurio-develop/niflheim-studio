@@ -117,6 +117,25 @@ export function firstKeyOnly(g: Graph) {
   for (const n of ["41", "51"]) g[n].inputs = { ...g[n].inputs, positive: ["31", 0], negative: ["31", 1] };
 }
 
+// A -> B: a character take held at both ends, Key A at frame 0 (node 1) and Key B at the last
+// frame (node 2, frame -1), with the sheet (305) still first in the chain. Only the middle keys
+// come out, so the take cannot jump between them. start: how firmly frame 0 holds, 1 when it is
+// the previous segment's own last frame (the seam then has nothing to blend).
+export function firstAndLastKeys(g: Graph, start?: number) {
+  for (const n of Object.keys(g)) if (Number(n) >= 200 && Number(n) < 300) delete g[n];
+  if (start !== undefined) g[FIRST_GUIDE].inputs.strength = start;
+  g["32"].inputs = { ...g["32"].inputs, positive: [FIRST_GUIDE, 0], negative: [FIRST_GUIDE, 1], latent: [FIRST_GUIDE, 2], frame_idx: -1 };
+  g["34"].inputs.video_latent = ["32", 2];
+  for (const n of ["41", "51"]) g[n].inputs = { ...g[n].inputs, positive: ["32", 0], negative: ["32", 1] };
+}
+
+// Keys A, B, C, D as the segments between them: A_B, B_C, C_D, each from one key to the next.
+export type Segment<T> = { name: string; from: T; to: T };
+export function chainPairs<T>(keys: T[]): Segment<T>[] {
+  const letter = (i: number) => String.fromCharCode(65 + i);
+  return keys.slice(1).map((to, i) => ({ name: `${letter(i)}_${letter(i + 1)}`, from: keys[i], to }));
+}
+
 // The sheet alone, without keyframes (Lightricks' own Ingredients graph): the keyframe guides come
 // out and the sampler, the audio-video latent and the crop read the sheet's guide directly.
 export function sheetOnly(g: Graph) {
