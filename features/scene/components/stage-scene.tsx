@@ -25,8 +25,8 @@ export function StageScene(props: {
   main?: MainCard | null; // cutouts as URLs
   picked?: StagePick;
   onPick?: (p: StagePick) => void;
-  onMoveMain?: (at: StagePoint, turn: number) => void;
-  onMoveAsset?: (id: string, at: StagePoint, turn: number) => void;
+  onMoveMain?: (at: StagePoint, turn: number, height: number) => void;
+  onMoveAsset?: (id: string, at: StagePoint, turn: number, height: number) => void;
   onMoveBlock?: (id: string, at: StagePoint) => void;
   wait?: boolean; // captures: no Suspense of their own, so the viewer waits for every model
   clay?: boolean; // the Layout-to-Render clay clip: the character as a flat grey shape
@@ -57,18 +57,19 @@ export function StageScene(props: {
           onPick={pick && (() => select({ kind: "main", id: "main" }))}
         />
       )}
-      {props.main && p?.kind === "main" && props.onMoveMain && <FloorGizmo at={props.main.at} turn={props.main.turn} onMove={props.onMoveMain} />}
+      {props.main && p?.kind === "main" && props.onMoveMain && <FloorGizmo at={props.main.at} turn={props.main.turn} height={props.main.height} onMove={props.onMoveMain} />}
     </>
   );
 }
 
 // Moving things on the stage from a viewer that is not the Scene's (a shot's camera): the picked
 // thing follows the gizmo here at once and is saved a moment after the last change, through the
-// same actions the Scene uses. main: the placement as saved; assets, blocks: as saved.
+// same actions the Scene uses (place, turn and height). main: the placement as saved; assets, blocks:
+// as saved.
 export function useStageEdits(projectId: string, main: { at: StagePoint; height: number; turn: number } | null, assets: SceneAsset[], blocks: Block[]) {
   const [picked, setPicked] = useState<StagePick>(null);
-  const [mainSpot, setMainSpot] = useState<{ at: StagePoint; turn: number } | null>(null);
-  const [spots, setSpots] = useState<Record<string, { at: StagePoint; turn: number }>>({});
+  const [mainSpot, setMainSpot] = useState<{ at: StagePoint; turn: number; height: number } | null>(null);
+  const [spots, setSpots] = useState<Record<string, { at: StagePoint; turn: number; height: number }>>({});
   const [blockAt, setBlockAt] = useState<Record<string, StagePoint>>({});
   const [, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -89,10 +90,10 @@ export function useStageEdits(projectId: string, main: { at: StagePoint; height:
     if (json === saved.current || json === JSON.stringify([null, {}, {}])) return;
     const t = setTimeout(() => {
       saved.current = json;
-      if (mainSpot && main) run(() => placeCharacter(projectId, { at: mainSpot.at, height: main.height, turn: mainSpot.turn }));
+      if (mainSpot && main) run(() => placeCharacter(projectId, { at: mainSpot.at, height: mainSpot.height, turn: mainSpot.turn }));
       for (const [id, s] of Object.entries(spots)) {
         const a = assets.find((x) => x.id === id);
-        if (a) run(() => placeAsset(projectId, id, { at: s.at, height: a.height, turn: s.turn }));
+        if (a) run(() => placeAsset(projectId, id, { at: s.at, height: s.height, turn: s.turn }));
       }
       if (Object.keys(blockAt).length) run(() => saveBlocks(projectId, liveBlocks));
     }, 400);
@@ -107,8 +108,8 @@ export function useStageEdits(projectId: string, main: { at: StagePoint; height:
     main: liveMain,
     assets: liveAssets,
     blocks: liveBlocks,
-    onMoveMain: (at: StagePoint, turn: number) => setMainSpot({ at, turn }),
-    onMoveAsset: (id: string, at: StagePoint, turn: number) => setSpots((s) => ({ ...s, [id]: { at, turn } })),
+    onMoveMain: (at: StagePoint, turn: number, height: number) => setMainSpot({ at, turn, height }),
+    onMoveAsset: (id: string, at: StagePoint, turn: number, height: number) => setSpots((s) => ({ ...s, [id]: { at, turn, height } })),
     onMoveBlock: (id: string, at: StagePoint) => setBlockAt((b) => ({ ...b, [id]: at })),
   };
 }
