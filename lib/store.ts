@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile, rename } from "node:fs/promises";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 import type { StageCamera } from "./stage-fill";
-import type { CameraMove } from "./camera";
+import type { BeatName, CameraMove } from "./camera";
 
 // Projects live on disk: data/projects/<id>/project.json, step results beside it.
 // Image paths in a project are relative to its folder and served by /api/files/<id>/<path>.
@@ -137,7 +137,9 @@ export type CameraRender = { depth: string; preview: string; holes: number[]; ke
 // null until done). One prompt and seed for all, so they share a look; note: what the user asked
 // to see in the frame. key: the camera render key (lib/camera.ts renderKey) they were made from.
 // detail: each painted key also gets the face and hand pass (03_key_detail).
-export type Keyframes = { frames: number[]; raw: string[]; keys: (string | null)[]; prompt: string; note: string; seed: number; key: string; at: string; detail?: boolean; captions?: (string | null)[]; beats?: string; full?: number }; // full: the move's last frame when the keys after a cut were dropped
+export type Keyframes = { frames: number[]; raw: string[]; keys: (string | null)[]; prompt: string; note: string; seed: number; key: string; at: string; detail?: boolean; captions?: (string | null)[]; beats?: string; full?: number; beatAt?: (BeatName | null)[]; painted?: (string | null)[] }; // full: the move's last frame when the keys after a cut were dropped
+// beatAt: the beat each key shows, set by the user (camera.ts keyBeats; none: spread over the keys).
+// painted: the beat words each key was painted with ("": as staged; null: not known, older keys).
 
 // The shot: what happens, and the LTX-2.5 takes of it (MP4 with audio, 768x448, the camera move's
 // 8n+1 frames at 24 fps), each guided by the keyframes it was made from (keys: Keyframes.at).

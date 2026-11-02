@@ -151,6 +151,13 @@ export function ShotCamera(props: { projectId: string; set: SetData | null; plac
   const pl = useMemo(() => (props.placement && liveMain ? { ...props.placement, at: liveMain.at, turn: liveMain.turn } : props.placement), [props.placement, liveMain]);
   const ready = !!cam?.floor && !!pl?.at;
   const [move, setMove] = useState<CameraMove>(props.camera ? { ...props.camera, seconds: Math.min(5, props.camera.seconds) } : DEFAULT_MOVE);
+  // Moments saved elsewhere (the key strip's + and x) come back in props: take them on.
+  const savedMoments = JSON.stringify(props.camera?.moments ?? null);
+  const [seenMoments, setSeenMoments] = useState(savedMoments);
+  if (seenMoments !== savedMoments) {
+    setSeenMoments(savedMoments);
+    if (savedMoments !== JSON.stringify(move.moments ?? null)) setMove({ ...move, moments: props.camera?.moments });
+  }
   const [overview, setOverview] = useState(false);
   // The expert controls (More) are the shot's Advanced fold when the shot page holds one; it opens by
   // itself when the shot already uses moments.

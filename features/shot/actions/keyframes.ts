@@ -4,7 +4,7 @@ import path from "node:path";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { focusPhrase, keyFrames } from "@/lib/camera";
+import { BEAT_NAMES, focusPhrase, keyBeats, keyFrames, type BeatName } from "@/lib/camera";
 import { runWorkflow } from "@/lib/comfy";
 import { startJob } from "@/lib/jobs";
 import { sceneKey } from "@/lib/progress";
@@ -114,16 +114,38 @@ async function caption(image: string, outDir: string, track?: (jobId: string) =>
 // first, then, by the end), the first key staying as the stage shows. The stage only stands them in
 // place, so without it no key showed the action and neither did the take (the troll never bit the
 // tire: 05_submit troll reel); with only the later beats, key 2 jumped from standing to the tire at
-// its mouth in 1.3 s and the take cut there (pilot C, 32 and 51 frames popping).
-function beatOf(p: Project, i: number, n: number) {
-  const b = p.shot?.beats;
-  if (!b || i === 0) return undefined;
-  const beats = [b.start, b.then, b.end].map((x) => x?.trim()).filter(Boolean) as string[];
-  return beats[Math.min(beats.length - 1, Math.floor(((i - 1) * beats.length) / Math.max(1, n - 1)))];
+// its mouth in 1.3 s and the take cut there (pilot C, 32 and 51 frames popping). The user's own
+// key-to-beat map (beatAt) overrides the spread.
+function beatOf(p: Project, k: Keyframes, i: number) {
+  const b = keyBeats(k.raw.length, p.shot?.beats, k.beatAt)[i];
+  return b ? p.shot?.beats?.[b]?.trim() || undefined : undefined;
+}
+
+// The keys whose picture no longer shows their beat: painted with other words than they show now.
+// Older keys know only the beats all of them were painted with (Keyframes.beats).
+function staleKeys(p: Project) {
+  const k = p.keyframes;
+  if (!k) return [];
+  return k.raw.map((_, i) => i).filter((i) => {
+    const was = k.painted?.[i];
+    return was == null ? (k.beats ?? "") !== beatsKey(p) : was !== (beatOf(p, k, i) ?? "");
+  });
+}
+// Each key's painted beat written down (older keys: known when none was stale), before the map or
+// the keys change; then Keyframes.beats is today's beats when no key is stale, else "" (beatsStale).
+function notePainted(q: Project, which: number[] = []) {
+  const k = q.keyframes;
+  if (!k) return;
+  const stale = new Set(staleKeys(q));
+  k.painted = k.raw.map((_, i) => k.painted?.[i] ?? (stale.has(i) ? null : (beatOf(q, k, i) ?? "")));
+  return () => {
+    for (const i of which) k.painted![i] = beatOf(q, k, i) ?? "";
+    k.beats = staleKeys(q).length ? "" : beatsKey(q);
+  };
 }
 const acting = (beat: string) => `Show the moment the character ${beat}: change their pose, hands and expression to show it clearly; things already in the picture may be in their hands or at their mouth. Keep the place, everything else where it is, the camera framing and the light.`;
 const promptFor = (p: Project, k: Keyframes, i: number) => {
-  const beat = beatOf(p, i, k.raw.length);
+  const beat = beatOf(p, k, i);
   if (!beat) return k.prompt;
   return k.prompt.includes(KEEP) ? k.prompt.replace(KEEP, acting(beat)) : `${acting(beat)} ${k.prompt}`;
 };
@@ -145,9 +167,9 @@ async function refine(id: string, which: number[], reroll = false) {
   const p = asShot(await load(id));
   const k = p.keyframes;
   if (!k) throw new Error("Make the keyframes first.");
-  const all = which.length === k.raw.length;
   await startJob(id, "keyframes", async (ctx) => {
-    if (all) await updateProject(id, (q) => void (q.keyframes?.raw[0] === k.raw[0] && (q.keyframes.beats = beatsKey(q))));
+    // The keys about to be painted show their beat from now on (as Keyframes.beats did for all keys).
+    await updateProject(id, (q) => void (q.keyframes?.raw[0] === k.raw[0] && notePainted(q, which)?.()));
     let first = !which.includes(0) && k.keys[0] ? abs(id, k.keys[0]) : null;
     for (const [n, i] of which.entries()) {
       await ctx.progress(`Painting key ${n + 1} of ${which.length}`);
@@ -216,7 +238,7 @@ export async function cutKeys(id: string, rawIndex: unknown) {
     if (!k || i >= k.frames.length - 1) throw new Error("Cut before the last key.");
     if (q.jobs.keyframes?.status === "running") throw new Error("A key is still being painted; wait for it first.");
     k.full ??= k.frames.at(-1);
-    for (const list of [k.frames, k.raw, k.keys, k.captions ?? []]) list.splice(i + 1);
+    for (const list of [k.frames, k.raw, k.keys, k.captions ?? [], k.beatAt ?? [], k.painted ?? []]) list.splice(i + 1);
   });
   done(id);
 }
@@ -226,12 +248,32 @@ export async function uncutKeys(id: string) {
   done(id);
 }
 
-// Every key painted again from the same captures, with today's beats (One Shoot, when only the beats changed).
+// The keys whose beat changed painted again from the same captures, with today's beats (One Shoot,
+// when only the beats changed); with none stale, the beats are only noted as painted.
 export async function repaintKeys(id: string) {
   const p = await load(id);
   if (!p.keyframes?.raw.length) throw new Error("Make the keyframes first.");
   if (p.jobs.keyframes?.status === "running") throw new Error("A key is still being painted; wait for it or cancel it first.");
-  await refine(id, p.keyframes.raw.map((_, i) => i));
+  const stale = staleKeys(p);
+  if (stale.length) await refine(id, stale);
+  else await updateProject(id, (q) => void notePainted(q)?.());
+  done(id);
+}
+
+// Which beat each key shows (null: as staged; key 1 always is). Moving a beat from one key to
+// another marks only the keys whose beat changed to be painted again (repaintKeys, One Shoot); their
+// new captions carry it into the take prompt.
+const KeyBeat = z.enum(BEAT_NAMES as [BeatName, ...BeatName[]]).nullable();
+export async function setKeyBeats(id: string, rawMap: unknown) {
+  const map = z.array(KeyBeat).min(1).max(9).parse(rawMap);
+  await updateProject(id, (q) => {
+    const k = q.keyframes;
+    if (!k || map.length !== k.raw.length) throw new Error("The keys changed; try again.");
+    if (q.jobs.keyframes?.status === "running") throw new Error("A key is still being painted; wait for it first.");
+    const after = notePainted(q);
+    k.beatAt = map.map((b, i) => (i ? b : null));
+    after?.();
+  });
   done(id);
 }
 

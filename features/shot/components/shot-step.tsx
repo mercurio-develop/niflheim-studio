@@ -241,9 +241,16 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
           <h1 className="text-2xl font-semibold tracking-tight">{props.shots.find((s) => s.active)?.name ?? "Say what happens"}</h1>
         </div>
         <ShotRow projectId={props.projectId} move={props.move} seconds={props.seconds} locked={locked || running} cast={inShot} subject={subject} onCast={setInShotAction} beats={beats} onBeat={(id, v) => setBeats((b) => ({ ...b, [id]: v }))} advanced={advanced} onAdvanced={setAdvanced} says={says} onSays={setSays} />
-        <fieldset disabled={locked} className="contents" title={locked ? "The frames are being painted from these settings" : undefined}>
-          <ShotFrameContext.Provider value={frameValue}>{props.cameraPanel}</ShotFrameContext.Provider>
-        </fieldset>
+        <div className="flex min-w-0 flex-col gap-4">
+          <fieldset disabled={locked} className="contents" title={locked ? "The frames are being painted from these settings" : undefined}>
+            <ShotFrameContext.Provider value={frameValue}>{props.cameraPanel}</ShotFrameContext.Provider>
+          </fieldset>
+          {/* The key strip under the player: the shot's keys on its timeline (key-strip.tsx). */}
+          <div id="keyframes" className="flex scroll-mt-6 flex-col gap-2">
+            {character && !fromKey && <p className="text-xs text-muted-foreground">Not needed: the character&apos;s sheet guides this shot. Tick “Start from the first frame” in Advanced to use key 1.</p>}
+            <ShotFrameContext.Provider value={frameValue}>{props.keyPanel}</ShotFrameContext.Provider>
+          </div>
+        </div>
 
         <Section id="action" n="2" tone="bg-tone-yellow" title="What happens" line="Who is in the shot and what they do are said on the shot row above, by name, in one line with a verb (Advanced splits it in three beats). The frames are painted with it (Shot paints them again after a change), so the take does what they show; a thing not in the scene (a lantern, a sword) appears out of nowhere."
           summary={props.shot?.action || "Say what the character does"}
@@ -269,27 +276,6 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
             {locked && <p className="text-xs text-muted-foreground">Held while the frames are painted from these settings.</p>}
             </fieldset>
           </form>
-        </Section>
-
-        <Section id="keyframes" n="3" tone="bg-tone-lilac" title={character && !fromKey ? "Frames (optional)" : "Frames"}
-          line={character && !fromKey ? "A Character shot is guided by the character's sheet, so it needs no frames. Tick “Start from the first frame” in Advanced to use the first one." : "This shot's camera move, painted at a few frames. The take follows them, so the set, the character and the camera stay put. The frames after the first show What happens: when it changes, Shot paints them again."}
-          summary={
-            props.ready ? (
-              <>
-                {props.keyframes!.keys.filter((k): k is string => !!k).map((k) => (
-                  <FadeImage key={k} src={file(k)} alt="" className="h-8 w-14 rounded-sm border object-cover" />
-                ))}
-                <span className="text-xs">{props.keyframes!.keys.length} frames from the scene&apos;s camera move</span>
-              </>
-            ) : (
-              character && !fromKey ? "Not needed: the sheet guides this shot" : "Shot paints them"
-            )
-          }
-          open={(character && !fromKey ? false : !props.ready || !takes.length) || props.keysRunning}
-          className="nifl-enter"
-          style={{ "--i": 2 } as React.CSSProperties}
-        >
-          <ShotFrameContext.Provider value={frameValue}>{props.keyPanel}</ShotFrameContext.Provider>
         </Section>
 
         </div>
