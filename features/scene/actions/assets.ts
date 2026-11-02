@@ -187,6 +187,18 @@ export async function addCastMember(id: string, rawCid: unknown) {
   await updateProject(id, (q) => void (q.sceneAssets = [...(q.sceneAssets ?? []), asset]));
   await startJob(id, jobKey(aid), (ctx) => build(id, aid, ctx), `Cutting out ${asset.name}`);
   done(id);
+  return { placed: !!at };
+}
+
+// The roster characters a shot can still place: a finished turnaround (front, side, back) and not
+// on the stage yet. The Film step's Who chips offer them as '+ place'.
+export async function castToPlace(id: string): Promise<{ cid: string; name: string }[]> {
+  const p = await getProject(id);
+  if (!p) return [];
+  const on = new Set((p.sceneAssets ?? []).map((a) => a.cid));
+  return (p.cast ?? [])
+    .filter((m) => m.id !== "c1" && !on.has(m.id) && (["front", "side", "back"] as const).every((v) => viewImage(p, v, m.id)))
+    .map((m) => ({ cid: m.id, name: m.name }));
 }
 
 // Try again after a failure or a cancel: keeps what was made (the concept, the views).
