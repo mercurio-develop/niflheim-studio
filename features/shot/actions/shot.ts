@@ -282,7 +282,7 @@ async function keyFace(id: string, p: Project, ctx: { track: (jobId: string) => 
   const v = asShot(p);
   const face = expressionCell(v);
   const key = p.keyframes?.keys[0];
-  if (!face?.image || !key || !faceFixable(v)) return;
+  if (!face?.image || !key || !faceFixable(v, p)) return;
   if (p.shot?.keyFace?.key === key && p.shot.keyFace.expression === face.id) return;
   await ctx.progress(`Matching Key 1's face to ${face.label}`);
   const out = await matchFace(abs(id, key), abs(id, face.image), path.join(path.dirname(abs(id, key)), `face-${Date.now().toString(36)}`), ctx.track, face.label);

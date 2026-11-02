@@ -4,6 +4,8 @@ import { promisify } from "node:util";
 import { runWorkflow } from "@/lib/comfy";
 import type { Project } from "@/lib/store";
 import { PYTHON } from "@/lib/python";
+import { mainInShot } from "@/lib/progress";
+import { subjectOf } from "./state";
 
 // The key face pass (server only, not an action: it takes file paths): SAM3 finds the head in a
 // key, the crop is repainted by Qwen-Image-Edit from the crop and the character's face reference
@@ -32,8 +34,14 @@ export const sheetFace = (p: Project) => p.sheet?.cells.find((c) => c.id === "fa
 // Only with the main character alone on the stage: with others there, SAM3 finds their heads too
 // and every one would get the main character's face.
 const alone = (p: Project) => !(p.sceneAssets ?? []).some((a) => a.kind === "character" && a.at);
-export const faceFixable = (p: Project) => !!faceReference(p) && alone(p);
-export const faceAnchorable = (p: Project) => !!sheetFace(p) && alone(p);
+// A face on the shot: the main character, or a cast member as the subject (p: the project itself,
+// not asShot, which keeps who is off but not the subject among the assets). A barrel-only shot has
+// none, so no face pass, no match and no Fix face.
+export const faceOn = (p: Project) => mainInShot(p) || subjectOf(p)?.kind === "character";
+// v: the shot's view (asShot), whose sheet is the subject's; p: the project itself.
+export const faceFixable = (v: Project, p: Project = v) => !!faceReference(v) && alone(v) && faceOn(p);
+// The sheet's face is the main character's: anchored only while they are on.
+export const faceAnchorable = (p: Project) => !!sheetFace(p) && alone(p) && mainInShot(p);
 
 // With an expression (Key 1 of a Character take) the face takes image 2's expression too.
 const withExpression = (word: string) =>

@@ -11,7 +11,7 @@ import { mainInShot, sceneKey, shotAssets } from "@/lib/progress";
 import { getProject, projectDir, updateProject, type CharacterPose, type Keyframes, type Project } from "@/lib/store";
 import { styleById } from "@/lib/styles";
 import { asShot, beatsKey, subjectOf } from "../state";
-import { faceFixable, faceReference, matchFace } from "../face";
+import { faceFixable, faceOn, faceReference, matchFace } from "../face";
 import { nameInCaption, whoOf } from "../ingredients";
 
 // Another character stands on the stage: a caption's creature may be them, so it is left as said.
@@ -234,7 +234,8 @@ async function refine(id: string, which: number[], reroll = false) {
         outDir,
       });
       if (!(await ctx.alive())) return;
-      if (k.detail && !seeded) {
+      // Only with a character on: a barrel has no face or hands to fix.
+      if (k.detail && !seeded && whoIsOn(whole, k.frames[i]).some((o) => o.character)) {
         // Faces and hands: SAM3 finds them by name, Z-Image repaints each crop lightly (faces 0.22,
         // which keeps the expression and the person; hands 0.35, which fixes fingers).
         await ctx.progress(`Fixing faces and hands in key ${n + 1} of ${which.length}`);
@@ -253,7 +254,7 @@ async function refine(id: string, which: number[], reroll = false) {
         if (!(await ctx.alive())) return;
       }
       // The face matched to the character's sheet, when there is one and they are alone on the stage.
-      if (faceFixable(p) && !seeded) {
+      if (faceFixable(p, whole) && !seeded) {
         await ctx.progress(`Matching the face in key ${n + 1} of ${which.length} to the sheet`);
         image = (await matchFace(image, abs(id, faceReference(p)!), `${outDir}-face`, ctx.track)) ?? image;
         if (!(await ctx.alive())) return;
@@ -332,13 +333,20 @@ export async function rerollKey(id: string, rawIndex: unknown) {
   done(id);
 }
 
+// Whether Fix face has a face to match: a character is on the shot (the key strip hides it otherwise).
+export async function keyHasFace(id: string) {
+  return faceOn(await load(id));
+}
+
 // Match one key's face to the character's sheet again (Fix face), as it is now.
 export async function fixKeyFace(id: string, rawIndex: unknown) {
   const i = z.number().int().min(0).max(8).parse(rawIndex);
-  const p = asShot(await load(id));
+  const whole = await load(id);
+  const p = asShot(whole);
   const key = p.keyframes?.keys[i];
   const ref = faceReference(p);
   if (!key) throw new Error("No such key.");
+  if (!faceOn(whole)) throw new Error("Nobody with a face is on this shot.");
   if (!ref) throw new Error("Make the character's sheet first: its front close-up is the face to match.");
   await startJob(id, "keyframes", async (ctx) => {
     await ctx.progress(`Matching the face in key ${i + 1} to the sheet`);

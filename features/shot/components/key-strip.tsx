@@ -10,7 +10,7 @@ import { JobStatus } from "@/features/wizard/components/job-status";
 import { BEAT_NAMES, FPS, keyBeats, type BeatName } from "@/lib/camera";
 import type { Job, Keyframes } from "@/lib/store";
 import { cn } from "@/lib/utils";
-import { cutKeys, fixKeyFace, keyLine, rerollKey, saveCaption, setKeyBeats, uncutKeys } from "../actions/keyframes";
+import { cutKeys, fixKeyFace, keyHasFace, keyLine, rerollKey, saveCaption, setKeyBeats, uncutKeys } from "../actions/keyframes";
 import { ShotFrameContext } from "./shot-camera";
 
 const LABEL: Record<BeatName, string> = { start: "Start", then: "Then", end: "End" };
@@ -31,8 +31,10 @@ export function KeyStrip(props: { projectId: string; keyframes: Keyframes | null
   const busy = pending || running;
   const file = (f: string) => `/api/files/${props.projectId}/${f}`;
   const [line, setLine] = useState<string | null>(null);
+  const [face, setFace] = useState(true);
   useEffect(() => {
     keyLine(props.projectId).then(setLine, () => setLine(null));
+    keyHasFace(props.projectId).then(setFace, () => setFace(true));
   }, [props.projectId, props.who]);
   const act = (fn: () => Promise<unknown>) => start(() => fn().then(() => setError(null), (e: Error) => setError(e.message)));
 
@@ -232,9 +234,11 @@ export function KeyStrip(props: { projectId: string; keyframes: Keyframes | null
                       <Button size="icon-xs" variant="outline" aria-label={`Paint key ${n + 1} again`} title="Paint this key again with a new seed" disabled={busy} onClick={() => act(() => rerollKey(props.projectId, i))}>
                         <Dices />
                       </Button>
-                      <Button size="icon-xs" variant="outline" aria-label={`Fix the face in key ${n + 1}`} title="Repaint the face to match the character's sheet (its front close-up)" disabled={busy} onClick={() => act(() => fixKeyFace(props.projectId, i))}>
-                        <ScanFace />
-                      </Button>
+                      {face && (
+                        <Button size="icon-xs" variant="outline" aria-label={`Fix the face in key ${n + 1}`} title="Repaint the face to match the character's sheet (its front close-up)" disabled={busy} onClick={() => act(() => fixKeyFace(props.projectId, i))}>
+                          <ScanFace />
+                        </Button>
+                      )}
                       {props.canCut && i > 0 && i < k!.raw.length - 1 && (
                         <Button size="icon-xs" variant="outline" aria-label={`Cut the take at key ${n + 1}`} title={`End the take here, at frame ${f} (${((f + 1) / FPS).toFixed(1)} s): the keys after it go`} disabled={busy} onClick={() => act(() => cutKeys(props.projectId, i))}>
                           <Scissors />
