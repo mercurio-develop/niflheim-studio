@@ -48,7 +48,9 @@ const EXPRESSIONS = ["calm", "smiling", "curious", "worried", "frightened", "ang
 // keyframes. Each take is kept; pick the one the sequence uses, or download it.
 export function ShotStep(props: { projectId: string; keyframes: Keyframes | null; ready: boolean; seconds: number; shot: Shot | null; job?: Job; keysRunning: boolean; cameraPanel: React.ReactNode; keyPanel: React.ReactNode; shots: ShotTab[]; suggested: ShotKind; sheet: string | null; choices: SheetChoices; faceRef: string | null; move: string; inShot: { id: string; name: string; on: boolean }[]; subject: string | null; expressions: string[] }) {
   const [beats, setBeats] = useState<{ start: string; then: string; end: string }>({ start: props.shot?.beats?.start ?? props.shot?.action ?? "", then: props.shot?.beats?.then ?? "", end: props.shot?.beats?.end ?? "" });
-  // One line by default; the three beats once Advanced is open (or a shot already has them).
+  // The shot's one Advanced fold: closed, a shot shows one line and the plain controls; open, the three
+  // beats, the camera's More, Fly, moments, Shoot the pair, the chain, the sheet by hand, the prompt,
+  // Same seed and Lock camera. Open from the start when the shot already has later beats.
   const [advanced, setAdvanced] = useState(!!(beats.then || beats.end));
   const action = [beats.start, beats.then, beats.end].map((x) => x.trim()).filter(Boolean).join(", then ");
   // Saved a moment after typing: the keyframes paint the later beats, so they must be on the shot first.
@@ -193,6 +195,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
               </span>
             ))}
           </div>
+          {advanced && (
           <div className="flex gap-2">
             <Input aria-label="A new expression in your own words" value={newExpression} maxLength={60} placeholder="your own words: a nervous half-smile" onChange={(e) => setNewExpression(e.target.value)} onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), addNew())} className="h-7 text-xs sm:max-w-xs" />
             <Button type="button" size="sm" variant="outline" disabled={newExpression.trim().length < 2} onClick={addNew}>
@@ -200,6 +203,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
               Add
             </Button>
           </div>
+          )}
         </div>
       </fieldset>
     </div>
@@ -219,7 +223,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
         <ShotRow projectId={props.projectId} move={props.move} seconds={props.seconds} locked={locked || running} cast={inShot} subject={subject} onCast={setInShotAction} beats={beats} onBeat={(id, v) => setBeats((b) => ({ ...b, [id]: v }))} advanced={advanced} onAdvanced={setAdvanced} says={says} onSays={setSays} />
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_16rem]">
         <fieldset disabled={locked} className="contents" title={locked ? "The keyframes are being painted from these settings" : undefined}>
-          <ShotFrameContext.Provider value={{ beats, advanced, setBeat: (id, v) => setBeats((b) => ({ ...b, [id]: v })), shot: { label: phase ?? (running ? "Shooting…" : keysFirst && needsKeys && !props.ready ? "Paint keyframes" : count === 1 ? "Shot" : `Shot ${count}`), busy: (pending && !running) || !!phase, disabled: !canGenerate, title: "Draws and paints what is out of date (keyframes, motion guide), then shoots the takes", onShot: () => generate(count) }, face }}>{props.cameraPanel}</ShotFrameContext.Provider>
+          <ShotFrameContext.Provider value={{ beats, advanced, onAdvanced: setAdvanced, setBeat: (id, v) => setBeats((b) => ({ ...b, [id]: v })), shot: { label: phase ?? (running ? "Shooting…" : keysFirst && needsKeys && !props.ready ? "Paint keyframes" : count === 1 ? "Shot" : `Shot ${count}`), busy: (pending && !running) || !!phase, disabled: !canGenerate, title: "Draws and paints what is out of date (keyframes, motion guide), then shoots the takes", onShot: () => generate(count) }, face }}>{props.cameraPanel}</ShotFrameContext.Provider>
         </fieldset>
         <aside aria-label="The latest take" className="flex min-w-0 flex-col gap-2 rounded-lg border p-2">
           <span className="text-xs text-muted-foreground">Latest take</span>
@@ -311,7 +315,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
                   <div className="flex min-w-0 flex-col gap-1.5">
                     <RecordLine projectId={props.projectId} again={`${props.job?.status}${own?.drawn}${props.sheet}`} />
                     <span className="text-xs text-muted-foreground">{own ? "This shot's sheet, drawn by the last take from its pose, face and @handles" : "The next take draws this shot's sheet from its pose, face and @handles"}</span>
-                    <SentLine projectId={props.projectId} beats={beats} expression={expression} locked={props.shot?.lockedCamera?.sentence} edited={line} onEdit={setLine} />
+                    {advanced && <SentLine projectId={props.projectId} beats={beats} expression={expression} locked={props.shot?.lockedCamera?.sentence} edited={line} onEdit={setLine} />}
                   </div>
                 </div>
               ) : (
@@ -349,7 +353,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
               </p>
             )}
           </div>
-          {character && props.sheet && chainKeys.length >= 2 && (
+          {advanced && character && props.sheet && chainKeys.length >= 2 && (
             <div className="flex flex-wrap items-center gap-2 border-b pb-3" role="group" aria-label="Chain the keys">
               <span className="mr-1 text-xs text-muted-foreground">Chain</span>
               {chain.map((k, i) => (
@@ -381,9 +385,8 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
               </span>
             </div>
           )}
-          <details className="border-b pb-3 text-xs">
-            <summary className="cursor-pointer text-muted-foreground hover:text-foreground">Advanced</summary>
-            <div className="mt-2 flex flex-col gap-2">
+          {advanced && (
+            <div className="flex flex-col gap-2 border-b pb-3 text-xs" role="group" aria-label="Advanced">
               <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label="What guides the takes">
                 <span className="mr-1 text-muted-foreground">Guided by</span>
                 {KINDS.map((x) => (
@@ -431,7 +434,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
                 </label>
               )}
             </div>
-          </details>
+          )}
           {error && <p className="text-sm text-destructive">{error}</p>}
           <div className="grid gap-4 sm:grid-cols-2">
             {running && props.job && (
@@ -472,6 +475,8 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
                           </span>
                         )}
                       </span>
+                      {advanced && (
+                      <>
                       <Button size="sm" variant="ghost" disabled={!canGenerate} onClick={() => generate(1, t.seed)} title={`Shoot again with seed ${t.seed} and what is set now`}>
                         <Dices data-icon="inline-start" />
                         Same seed
@@ -480,6 +485,8 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
                         {props.shot?.lockedCamera?.take === i ? <Lock data-icon="inline-start" /> : <LockOpen data-icon="inline-start" />}
                         {props.shot?.lockedCamera?.take === i ? "Locked" : "Lock camera"}
                       </Button>
+                      </>
+                      )}
                       <a href={file(t.video)} download={`shot-${shotNo}_take-${i + 1}_seed-${t.seed}.mp4`} className={buttonVariants({ variant: "ghost", size: "sm" })} aria-label={`Download take ${i + 1}`}>
                         <Download className="size-3.5" />
                       </a>

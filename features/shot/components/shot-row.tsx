@@ -14,7 +14,7 @@ export type CastChip = { id: string; name: string; on: boolean };
 // The shot in one row at the top of the Film step: who is in it by name (always shown; a tap leaves
 // them out, ★ marks who it is about when the main character is out), its size (Long, Mid, Close-up,
 // Over-the-shoulder; a pick sets the framing and a gentle move on the stage) and what happens in
-// one line, then what one of them says (Says: who speaks, the words alone). Advanced splits it in three beats: first, as the camera moves, by the end.
+// one line, then what one of them says (Says: who speaks, the words alone). Advanced is the shot's one fold: here it splits the line in three beats (first, as the camera moves, by the end); the shot page opens the rest of it with it.
 export function ShotRow(props: { projectId: string; move: string; seconds: number; locked?: boolean; cast: CastChip[]; subject: string | null; onCast: (id: string, on: boolean, star?: boolean) => void; beats: Beats; onBeat: (id: keyof Beats, v: string) => void; advanced: boolean; onAdvanced: (open: boolean) => void; says: Says; onSays: (s: Says) => void }) {
   const [size, setSize] = useState<SizeId | "">("");
   const [error, setError] = useState<string | null>(null);
@@ -71,7 +71,8 @@ export function ShotRow(props: { projectId: string; move: string; seconds: numbe
         <Input aria-label="Says" value={props.says.text} disabled={props.locked || !speaker} onChange={(e) => props.onSays({ who: speaker?.id ?? "", text: e.target.value })} placeholder={`Says: the words alone, no quotes (empty: ${speaker?.name ?? "no one"} says nothing)`} maxLength={300} />
       </div>
       <details open={props.advanced} onToggle={(e) => props.onAdvanced(e.currentTarget.open)} className="text-sm">
-        <summary className="cursor-pointer text-xs text-muted-foreground hover:text-foreground">Advanced: three beats</summary>
+        <summary className="cursor-pointer text-xs text-muted-foreground hover:text-foreground">Advanced</summary>
+        <p className="mt-1 text-xs text-muted-foreground">Open for the whole shot: three beats here, and on the picture and in Takes the camera&apos;s More, Fly, moments, Shoot the pair, the sheet by hand, the prompt, Same seed and Lock camera.</p>
         <div className="mt-2 grid gap-2 sm:grid-cols-[11rem_minmax(0,1fr)] sm:items-center">
           <span className="text-xs text-muted-foreground">As the camera moves</span>
           <Input aria-label="As the camera moves" value={props.beats.then} disabled={props.locked} onChange={(e) => props.onBeat("then", e.target.value)} placeholder="turns their head toward the camera" maxLength={300} />
