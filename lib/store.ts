@@ -155,8 +155,10 @@ export type ShotSheet = { expression?: string; pose?: string; props: string[]; d
 export type KeyFace = { key: string; expression: string };
 // pickedBy: One Shoot picked the steadiest take (auto), or you did.
 // off: who and what on the stage is left out of this shot ("main": the main character); subject:
-// the placed asset the shot is about while the main character is out.
-export type Shot = { action: string; beats?: { start: string; then?: string; end?: string }; negative: string; takes: Take[]; picked?: number; pickedBy?: "auto" | "you"; off?: string[]; subject?: string; kind?: ShotKind; expression?: string; sheet?: ShotSheet; keyFace?: KeyFace; lockedCamera?: LockedCamera };
+// the placed asset the shot is about while the main character is out. line: what one of them says
+// in the shot; who is their shot row id ("main" or a placed asset's id), text the words alone.
+export type Shot = { action: string; line?: ShotLine; beats?: { start: string; then?: string; end?: string }; negative: string; takes: Take[]; picked?: number; pickedBy?: "auto" | "you"; off?: string[]; subject?: string; kind?: ShotKind; expression?: string; sheet?: ShotSheet; keyFace?: KeyFace; lockedCamera?: LockedCamera };
+export type ShotLine = { who: string; text: string };
 // lockedCamera: the camera line of a take that worked, kept for the shot's next takes (only the action
 // changes). sentence: the camera words from that take's prompt; move: its setup move; take: its index.
 export type LockedCamera = { sentence: string; move: string; take: number };

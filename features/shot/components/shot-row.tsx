@@ -8,13 +8,14 @@ import { chip } from "@/features/scene/components/chip";
 import { setShotSize, shotSize } from "../actions/shots";
 
 type Beats = { start: string; then: string; end: string };
+export type Says = { who: string; text: string };
 export type CastChip = { id: string; name: string; on: boolean };
 
 // The shot in one row at the top of the Film step: who is in it by name (always shown; a tap leaves
 // them out, ★ marks who it is about when the main character is out), its size (Long, Mid, Close-up,
 // Over-the-shoulder; a pick sets the framing and a gentle move on the stage) and what happens in
-// one line. Advanced splits it in three beats: first, as the camera moves, by the end.
-export function ShotRow(props: { projectId: string; move: string; seconds: number; locked?: boolean; cast: CastChip[]; subject: string | null; onCast: (id: string, on: boolean, star?: boolean) => void; beats: Beats; onBeat: (id: keyof Beats, v: string) => void; advanced: boolean; onAdvanced: (open: boolean) => void }) {
+// one line, then what one of them says (Says: who speaks, the words alone). Advanced splits it in three beats: first, as the camera moves, by the end.
+export function ShotRow(props: { projectId: string; move: string; seconds: number; locked?: boolean; cast: CastChip[]; subject: string | null; onCast: (id: string, on: boolean, star?: boolean) => void; beats: Beats; onBeat: (id: keyof Beats, v: string) => void; advanced: boolean; onAdvanced: (open: boolean) => void; says: Says; onSays: (s: Says) => void }) {
   const [size, setSize] = useState<SizeId | "">("");
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -28,6 +29,8 @@ export function ShotRow(props: { projectId: string; move: string; seconds: numbe
   const line = SIZES.find((x) => x.id === size)?.line;
   const mainOn = props.cast.find((x) => x.id === "main")?.on ?? false;
   const names = props.cast.filter((x) => x.on).map((x) => x.name);
+  const speakers = props.cast.filter((x) => x.on);
+  const speaker = speakers.find((x) => x.id === props.says.who) ?? speakers.find((x) => x.id === props.subject) ?? speakers[0];
 
   return (
     <div className="flex flex-col gap-2">
@@ -57,6 +60,15 @@ export function ShotRow(props: { projectId: string; move: string; seconds: numbe
           ))}
         </select>
         <Input aria-label="What happens" value={props.beats.start} disabled={props.locked} onChange={(e) => props.onBeat("start", e.target.value)} placeholder={names.length > 1 ? `What happens: ${names[0]} and ${names[1]} face each other` : `What happens: ${names[0] ?? "they"} stands still, breathing slowly`} maxLength={300} />
+        <select aria-label="Who says the line" value={speaker?.id ?? ""} disabled={props.locked || !speakers.length} onChange={(e) => props.onSays({ who: e.target.value, text: props.says.text })} title="Who says the line" className="h-9 rounded-md border bg-background px-2 text-sm">
+          {!speaker && <option value="">No one in the shot</option>}
+          {speakers.map((x) => (
+            <option key={x.id} value={x.id}>
+              {x.name} says
+            </option>
+          ))}
+        </select>
+        <Input aria-label="Says" value={props.says.text} disabled={props.locked || !speaker} onChange={(e) => props.onSays({ who: speaker?.id ?? "", text: e.target.value })} placeholder={`Says: the words alone, no quotes (empty: ${speaker?.name ?? "no one"} says nothing)`} maxLength={300} />
       </div>
       <details open={props.advanced} onToggle={(e) => props.onAdvanced(e.currentTarget.open)} className="text-sm">
         <summary className="cursor-pointer text-xs text-muted-foreground hover:text-foreground">Advanced: three beats</summary>

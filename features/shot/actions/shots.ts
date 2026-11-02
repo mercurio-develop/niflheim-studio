@@ -2,10 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { DEFAULT_MOVE, MOVES, presetMove, SIZES, sizeMove, type SizeId, type Subject } from "@/lib/camera";
+import { DEFAULT_MOVE, MOVES, presetMove, SIZES, sizeMove, type CameraMove, type SizeId, type Subject, type Vec } from "@/lib/camera";
 import { currentFill, mainInShot, shotAssets } from "@/lib/progress";
 import { reelOrder } from "@/features/reel/clips";
 import { DEFAULT_NEGATIVE } from "../graph";
+import { castNames } from "../ingredients";
 import { seedShot } from "./continuity";
 import { SHOT_TYPES, sizeOf, suggestedKind } from "../state";
 import { allShots, getProject, SHOT_FIELDS, updateProject, type Project, type ShotData } from "@/lib/store";
@@ -173,6 +174,71 @@ export async function chainNext(id: string) {
   });
   await seedShot(id, shot, from);
   done(id);
+}
+
+// Who speaks in a two-person close-up and who answers: the line's speaker (else whom the camera works
+// around) and the next one in the shot with a spot. None unless the shot is a close-up or an
+// over-the-shoulder with two people in it.
+function speakers(q: Project) {
+  const size = sizeOf(q.camera);
+  if (size !== "close" && size !== "over-shoulder") return null;
+  const main = mainInShot(q) && q.stage?.at ? [{ id: "main", s: { at: q.stage.at, height: q.stage.height, turn: q.stage.turn } as Subject }] : [];
+  const others = shotAssets(q).filter((a) => a.at && a.kind === "character").map((a) => ({ id: a.id, s: { at: a.at!, height: a.height, turn: a.turn } as Subject }));
+  const who = [...main, ...others];
+  const line = q.shot?.line?.who;
+  const now = who.find((w) => w.id === line) ?? who.find((w) => w.id === (q.camera?.subject ?? "main")) ?? who[0];
+  const next = who.find((w) => w.id !== now?.id);
+  return now && next ? { size, now, next } : null;
+}
+
+// The name of the one the active shot's Reverse would turn to (null: no reverse for this shot).
+export async function reverseOf(id: string) {
+  const p = await getProject(id);
+  const s = p && speakers(p);
+  return s ? (castNames(p).get(s.next.id) ?? null) : null;
+}
+
+// Reverse: a copy of the active close-up right after it, on the other one speaking. The camera works
+// around them instead (Around mirrored); over-the-shoulder stands behind the first speaker now, and
+// a free camera's spots are mirrored across the line between the two, so it stays on the same side.
+export async function reverseShot(id: string) {
+  await updateProject(id, (q) => {
+    idle(q);
+    const pair = speakers(q);
+    if (!pair) throw new Error("Reverse needs a close-up with two people in it.");
+    const { size, now, next } = pair;
+    const from = q.activeShot!;
+    const shot = q.shot;
+    let camera: CameraMove = { ...structuredClone(q.camera!), subject: next.id === "main" ? undefined : next.id, moments: undefined };
+    if (size === "over-shoulder") camera = { ...sizeMove(size, { speaker: next.id, at: next.s, listener: now.s }), seconds: camera.seconds };
+    else {
+      const flip = mirror(now.s.at, next.s.at);
+      if (camera.from) camera.from = flip(camera.from);
+      if (camera.to) camera.to = flip(camera.to);
+    }
+    park(q);
+    const n = Math.max(0, ...(q.shots ?? []).map((s) => Number(s.id.slice(1)))) + 1;
+    const sid = `s${n}`;
+    const name = castNames(q).get(next.id);
+    const at = q.shots!.findIndex((s) => s.id === from) + 1;
+    q.shots = [...q.shots!.slice(0, at), { id: sid, name: `Shot ${n} · Reverse${name ? ` on ${name}` : ""}`.slice(0, 40) }, ...q.shots!.slice(at)];
+    load(q, sid);
+    q.camera = camera;
+    q.shot = { action: "", negative: shot?.negative ?? DEFAULT_NEGATIVE, takes: [], kind: shot?.kind, off: shot?.off, subject: next.id === "main" ? shot?.subject : next.id, line: { who: next.id, text: "" } };
+  });
+  done(id);
+}
+
+// Mirrors a point across the line halfway between a and b, square to the one joining them (on the floor).
+function mirror(a: Vec, b: Vec) {
+  const d = [b[0] - a[0], b[2] - a[2]];
+  const l = Math.hypot(d[0], d[1]) || 1;
+  const u = [d[0] / l, d[1] / l];
+  const m = [(a[0] + b[0]) / 2, (a[2] + b[2]) / 2];
+  return (v: Vec): Vec => {
+    const k = 2 * ((v[0] - m[0]) * u[0] + (v[2] - m[1]) * u[1]);
+    return [v[0] - k * u[0], v[1], v[2] - k * u[1]];
+  };
 }
 
 // The shots chained up to and including `to` (to itself counted once it continues another).

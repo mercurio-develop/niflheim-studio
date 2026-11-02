@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { focusPhrase, frameCount, keyFrames, momentsOf, placeAt, poses, sees } from "@/lib/camera";
-import { characterImage, currentFill, sceneKey } from "@/lib/progress";
+import { characterImage, currentFill, mainInShot, sceneKey, shotAssets } from "@/lib/progress";
 import { runWorkflow } from "@/lib/comfy";
 import { cancelJob, startJob } from "@/lib/jobs";
 import { takeProblem } from "@/lib/job-sheet";
@@ -76,7 +76,7 @@ export type Beats = { start: string; then?: string; end?: string };
 // the frame ends, then the look. "One continuous take" keeps the move from cutting (04_shot proof 2).
 // Who it is about is said by their roster name (characterName, see shotView) with their prompt once,
 // then by name alone ("Ari runs", never "the character"); unnamed, by the start of their prompt.
-function shotPrompt(p: Project, b: Beats) {
+function shotPrompt(p: ShotView, b: Beats) {
   const style = styleById(p.set?.style || p.character.style).phrase;
   const m = p.camera;
   const pov = m?.framing === "pov";
@@ -96,6 +96,7 @@ function shotPrompt(p: Project, b: Beats) {
     clean(b.then) ? `${capital(who)} ${clean(b.then)}.` : "",
     clean(b.end) ? `A moment later, ${who} ${clean(b.end)}.` : "",
     keysPhrase(p),
+    p.says ?? "",
     voicePhrase(p),
     `One continuous take with no cuts, ${style}, consistent art style.`,
     focusPhrase(m),
@@ -153,12 +154,26 @@ function keysPhrase(p: Project) {
 }
 // The project as a shot's prompts see it (asShot), with who it is about named as the roster names
 // them: the subject's (a cast member's name, an object's), else the main character's once renamed;
-// and the subject cast member's manner and voice.
-function shotView(p: Project): Project {
+// and the subject cast member's manner and voice. A line (Shot.line) is said by its speaker, who is
+// the subject of the take (with the main character out, the one the line names); their manner and
+// voice are the ones said. A speaker no longer in the shot hands the line to the subject (as the
+// shot row's Says select shows it).
+type ShotView = Project & { says?: string };
+function shotView(raw: Project): ShotView {
+  const line = raw.shot?.line;
+  const on = (who: string) => (who === "main" ? mainInShot(raw) : shotAssets(raw).some((a) => a.id === who && a.at));
+  const p = line && line.who !== "main" && on(line.who) && !mainInShot(raw) ? { ...raw, shot: { ...raw.shot!, subject: line.who } } : raw;
   const s = subjectOf(p);
   const member = s?.kind === "character" && s.cid ? p.cast?.find((m) => m.id === s.cid) : undefined;
   const name = (s ? (member?.name ?? s.name) : p.characterName)?.trim() || undefined;
-  return { ...asShot(p), characterName: name, manner: (member ?? p).manner, voice: (member ?? p).voice };
+  const view: ShotView = { ...asShot(p), characterName: name, manner: (member ?? p).manner, voice: (member ?? p).voice };
+  const text = line?.text.trim().replace(/^["“]+|["”]+$/g, "");
+  if (!line || !text) return view;
+  const who = on(line.who) ? line.who : (s?.id ?? "main");
+  const speaker = who === "main" ? undefined : p.sceneAssets?.find((a) => a.id === who);
+  const voiced = speaker ? (speaker.kind === "character" && speaker.cid ? p.cast?.find((m) => m.id === speaker.cid) : undefined) : p;
+  const said = castNames(p).get(who) ?? name ?? "The character";
+  return { ...view, manner: voiced?.manner, voice: voiced?.voice, says: `${capital(said)} says: "${/[.!?…]$/.test(text) ? text : `${text}.`}"` };
 }
 const poseOf = (p: Project, id?: string) => p.poses?.find((x) => x.id === id)?.prompt;
 const capital = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
@@ -525,6 +540,17 @@ export async function setInShot(id: string, raw: unknown) {
     q.shot = { action: "", negative: DEFAULT_NEGATIVE, takes: [], ...q.shot, off: off.filter((x) => ids.has(x)), subject: subject && ids.has(subject) ? subject : undefined };
   });
   done(id);
+}
+
+// What one of them says in the shot: who by shot row id, the words alone; no words clears it.
+const Says = z.object({ who: z.string().max(80), text: z.string().trim().max(300) });
+export async function saveLine(id: string, raw: unknown) {
+  const { who, text } = Says.parse(raw);
+  await updateProject(id, (q) => {
+    const ids = new Set(["main", ...(q.sceneAssets ?? []).map((a) => a.id)]);
+    if (text && !ids.has(who)) throw new Error("Pick who says the line.");
+    q.shot = { action: "", negative: DEFAULT_NEGATIVE, takes: [], ...q.shot, line: text ? { who, text } : undefined };
+  });
 }
 
 // Who can be in the shot by their roster names, for the shot row's cast chips.
