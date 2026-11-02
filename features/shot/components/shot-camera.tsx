@@ -7,7 +7,7 @@ import { CameraPath } from "@/features/scene/components/camera-path";
 import { assetReady } from "@/features/scene/components/scene-assets";
 import { StageScene, useStageEdits } from "@/features/scene/components/stage-scene";
 import { CameraSection } from "@/features/scene/components/camera-section";
-import { StageViewer } from "@/features/scene/components/stage-viewer";
+import { StageViewer, type StageLook } from "@/features/scene/components/stage-viewer";
 import { finishedPoses, fileUrl, urlsOf } from "@/lib/stage-context";
 import { ViewSwitch } from "@/features/scene/components/view-switch";
 import { DEFAULT_MOVE, cardAt, clampWalk, presetMove, frameCount, inside, momentsOf, placeAt, poses, tooClose, type CameraMove, type Moment, type Vec } from "@/lib/camera";
@@ -164,6 +164,7 @@ export function ShotCamera(props: { projectId: string; set: SetData | null; plac
     if (savedMoments !== JSON.stringify(move.moments ?? null)) setMove({ ...move, moments: props.camera?.moments });
   }
   const [overview, setOverview] = useState(false);
+  const [look, setLook] = useState<StageLook>("painting"); // the fill as painted, or the clay guide
   // The expert controls (More) are the shot's Advanced fold when the shot page holds one; it opens by
   // itself when the shot already uses moments.
   const frameCtx = useContext(ShotFrameContext);
@@ -307,7 +308,7 @@ export function ShotCamera(props: { projectId: string; set: SetData | null; plac
   const poseName = (id?: string) => (id ? (ready4.find((p) => p.id === id)?.label ?? "As designed") : "As designed");
   const viewer = ready && path && (
     <div className="relative aspect-[7/4] max-w-[calc((100svh-15rem)*7/4)] overflow-hidden rounded-lg border">
-      <StageViewer mesh={fileUrl(props.projectId, fill!.mesh)} camera={cam} filled overview={overview && !free} free={free} pose={posed} className="absolute inset-0">
+      <StageViewer mesh={fileUrl(props.projectId, fill!.mesh)} camera={cam} filled look={look} overview={overview && !free} free={free} pose={posed} className="absolute inset-0">
         {free && <CameraProbe report={report} />}
         <StageScene
           projectId={props.projectId}
@@ -333,11 +334,25 @@ export function ShotCamera(props: { projectId: string; set: SetData | null; plac
         />
       </StageViewer>
       <ViewSwitch overview={overview} onOverview={view} home="Through the lens" />
+      {/* What the stage wears, in either view: the painting, or the clay guide the keys are shot on. */}
+      <div role="group" aria-label="Show" className="absolute top-14 left-3 z-20 flex rounded-full border bg-background/80 p-0.5 text-xs backdrop-blur">
+        {(["painting", "guide"] as const).map((x) => (
+          <button
+            key={x}
+            type="button"
+            aria-pressed={look === x}
+            onClick={() => setLook(x)}
+            className={cn("rounded-full px-2.5 py-1 transition-colors", look === x ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}
+          >
+            {x === "painting" ? "Painting" : "Guide"}
+          </button>
+        ))}
+      </div>
       {more && <button
         type="button"
         aria-pressed={free}
         onClick={() => (setPlaying(false), setOverview(false), setFree(!free))}
-        className="absolute top-14 left-3 z-20 rounded-full border bg-background/80 px-2.5 py-1 text-xs backdrop-blur aria-pressed:border-primary aria-pressed:text-primary"
+        className="absolute top-25 left-3 z-20 rounded-full border bg-background/80 px-2.5 py-1 text-xs backdrop-blur aria-pressed:border-primary aria-pressed:text-primary"
       >
         Fly the camera
       </button>}
