@@ -47,6 +47,7 @@ export function ShotRow(props: {
   fileUrl: (f: string) => string;
   face: React.ReactNode;
   details: Detail[];
+  guide: string; // what guides the takes, chosen from the size and the line (state.ts suggestedKind)
   detailsOpen: boolean;
   onDetailsOpen: (open: boolean) => void;
   onReset: () => void;
@@ -160,6 +161,7 @@ export function ShotRow(props: {
         <span className="mx-1 h-4 w-px bg-border" aria-hidden />
         <PopChip {...opener("size")} on={!!sizeSpec} label={`Size · ${sizeSpec?.label ?? "by hand"}`} title="Size" disabled={props.locked || pending}>
           <SizeCards thumbs={thumbs} value={size} onPick={pick} />
+          <span className="text-muted-foreground">Guided by {props.guide}: Guide under Optional details changes it.</span>
         </PopChip>
         <PopChip {...opener("camera")} on={!!preset} label={`Camera · ${cameraLabel}`} title="Camera" disabled={props.locked || !props.camera?.ready}>
           <CameraTiles thumbs={thumbs} value={preset?.id} onPick={(id) => (props.camera?.apply(id), setOpen(null))} />
