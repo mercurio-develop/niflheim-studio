@@ -13,7 +13,7 @@ import { cancelJob, startJob } from "@/lib/jobs";
 import { takeProblem } from "@/lib/job-sheet";
 import { allShots, getProject, projectDir, updateProject, type Project, type Take, type TakeScore, type TakeSetup } from "@/lib/store";
 import { styleById } from "@/lib/styles";
-import { DEFAULT_NEGATIVE, END_NEW_POSE_STRENGTH, END_STRENGTH, middleImageNode, shapeShot } from "../graph";
+import { DEFAULT_NEGATIVE, draftFrame, draftLength, END_NEW_POSE_STRENGTH, END_STRENGTH, halveGraph, middleImageNode, shapeShot } from "../graph";
 import { asShot, beatsStale, keysProblem, subjectOf, suggestedKind } from "../state";
 import { addHandleImages, addIngredients, castNames, chainPairs, HANDLE_NODE, resolveHandles, firstAndLastKeys, firstKeyOnly, figureNouns, namedCaptions, sheetOnly, SHEET_FRAMES, SHEET_NODE, sheetPrompt, shortName, slug, whoOf, withSheet } from "../ingredients";
 import { expressionCell, faceFixable, matchFace } from "../face";
@@ -27,6 +27,13 @@ const run = promisify(execFile);
 const SCORE = path.join(/* turbopackIgnore: true */ process.cwd(), "scripts", "score_take.py");
 const LAST_FRAME = path.join(/* turbopackIgnore: true */ process.cwd(), "scripts", "last_frame.py");
 const REEL = path.join(/* turbopackIgnore: true */ process.cwd(), "scripts", "reel.py");
+
+// The clay clip squeezed into a draft's `frames` frames: the whole move, played faster.
+async function squeezeClip(file: string, length: number, frames: number) {
+  const out = file.replace(/\.mp4$/, `-draft${frames}.mp4`);
+  await run("ffmpeg", ["-v", "error", "-y", "-i", file, "-vf", `setpts=PTS*${(frames - 1) / (length - 1)},fps=24`, "-frames:v", String(frames), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", out]);
+  return out;
+}
 
 // Five frames of a take side by side (0, 30, 60, 90 and 120, or as far as it goes), to see at a
 // glance whether the character stays themselves through it. A take without one is kept as it is.
@@ -182,10 +189,10 @@ const capital = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
 // effect (04_shot ACCEPT proof 3: take D = take B frame for frame). The graph keeps a default.
 const Beat = z.string().trim().max(300);
 const Input = z
-  .object({ line: z.string().trim().min(1).max(4000).optional(), action: z.string().trim().max(500).optional(), beats: z.object({ start: Beat, then: Beat.optional(), end: Beat.optional() }).optional(), tries: z.number().int().min(1).max(4).optional(), expression: z.string().trim().max(60).optional(), fromKey: z.boolean().optional(), toKey: z.boolean().optional(), seed: z.number().int().min(0).max(2 ** 31).optional(), keysOnly: z.boolean().optional() })
+  .object({ line: z.string().trim().min(1).max(4000).optional(), action: z.string().trim().max(500).optional(), beats: z.object({ start: Beat, then: Beat.optional(), end: Beat.optional() }).optional(), tries: z.number().int().min(1).max(4).optional(), expression: z.string().trim().max(60).optional(), fromKey: z.boolean().optional(), toKey: z.boolean().optional(), seed: z.number().int().min(0).max(2 ** 31).optional(), keysOnly: z.boolean().optional(), draft: z.boolean().optional() })
   .transform((x) => {
     const beats: Beats = x.beats ?? { start: x.action ?? "" };
-    return { line: x.line, beats, action: [beats.start, beats.then, beats.end].map((s) => s?.trim()).filter(Boolean).join(", then "), tries: x.tries ?? 1, expression: x.expression || undefined, fromKey: x.fromKey ?? true, toKey: x.toKey ?? false, seed: x.seed, keysOnly: x.keysOnly ?? false };
+    return { line: x.line, beats, action: [beats.start, beats.then, beats.end].map((s) => s?.trim()).filter(Boolean).join(", then "), tries: x.tries ?? 1, expression: x.expression || undefined, fromKey: x.fromKey ?? true, toKey: x.toKey ?? false, seed: x.seed, keysOnly: x.keysOnly ?? false, draft: x.draft ?? false };
   })
   .refine((x) => x.beats.start.length >= 3, "Say what happens first, in a few words.");
 
@@ -384,8 +391,12 @@ async function shot(id: string, input: ReturnType<typeof Input.parse>, wait: boo
   // guides every frame and only the first key is painted (the take follows the move and the
   // blocking; 05_submit proof: camera travel 33 px and no pop-ins against 1.2 px and 41 keys-only).
   const clip = !sheet && p.layout && p.layout.frames >= length && p.layout.key === sceneKey(p) ? p.layout : null;
-  const clipFile = clip && (clip.frames > length ? await trimClip(abs(id, clip.clip), length) : abs(id, clip.clip));
-  const frames = sheet ? SHEET_FRAMES : length;
+  const full = sheet ? SHEET_FRAMES : length;
+  // A draft (input.draft) is half the size and about half the frames: the same move, seed and prompt.
+  const frames = input.draft ? draftLength(full) : full;
+  const cut = clip && (clip.frames > length ? await trimClip(abs(id, clip.clip), length) : abs(id, clip.clip));
+  const clipFile = cut && (input.draft ? await squeezeClip(cut, length, frames) : cut);
+  const keyAt = (f: number) => (input.draft ? draftFrame(f, length, frames) : f);
   // Lightricks: never "clay", "3D" or "Unreal" in a Layout-to-Render prompt, or the take looks like the clip.
   const prompt = sheet?.prompt ?? said(clip ? shotPrompt(v, beats).replace(/\b(clay|3D|Unreal)\b\s*/gi, "") : shotPrompt(v, beats));
   const names = castNames(p);
@@ -397,6 +408,7 @@ async function shot(id: string, input: ReturnType<typeof Input.parse>, wait: boo
       if (tries > 1) await ctx.progress(`Shooting take ${n} of ${tries}`);
       // A take's own seed with new words or a new expression varies only those (Same seed).
       const seed = n === 1 && input.seed !== undefined ? input.seed : Math.floor(Math.random() * 2 ** 31);
+      const t0 = performance.now();
       const [video] = await runWorkflow({
         workflow: clip ? "03_shot_layout.api.json" : "03_shot.api.json",
         onSubmit: ctx.track,
@@ -405,14 +417,15 @@ async function shot(id: string, input: ReturnType<typeof Input.parse>, wait: boo
           if (clip) {
             g["30"].inputs.length = frames;
             g["33"].inputs.frames_number = frames;
-            return;
+          } else if (!sheet) shapeShot(g, k!.frames.map(keyAt), frames, endStrength);
+          else {
+            shapeShot(g, [0, frames - 1], frames, endStrength);
+            addIngredients(g, frames);
+            if (toKey) firstAndLastKeys(g);
+            else firstKeyOnly(g);
+            if (!fromKey) sheetOnly(g);
           }
-          if (!sheet) return shapeShot(g, k!.frames, length, endStrength);
-          shapeShot(g, [0, frames - 1], frames, endStrength);
-          addIngredients(g, frames);
-          if (toKey) firstAndLastKeys(g);
-          else firstKeyOnly(g);
-          if (!fromKey) sheetOnly(g);
+          if (input.draft) halveGraph(g);
         },
         set: [["20", "text", prompt], ["21", "text", negative], ["40", "noise_seed", seed]],
         videos: clipFile ? [["401", clipFile]] : undefined,
@@ -427,6 +440,7 @@ async function shot(id: string, input: ReturnType<typeof Input.parse>, wait: boo
         timeoutMs: 20 * 60_000,
       });
       if (!video) throw new Error("LTX made no video.");
+      await ctx.progress(`${input.draft ? "Draft" : "Take"} shot in ${Math.round((performance.now() - t0) / 1000)} s`);
       if (!(await ctx.alive())) return;
       await ctx.progress(tries > 1 ? `Checking take ${n}` : "Checking the take");
       const [score, strip] = await Promise.all([scoreTake(video), stripOf(video, frames)]);

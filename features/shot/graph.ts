@@ -73,3 +73,17 @@ export function wordsOnly(g: Graph, length: number) {
   g["34"].inputs.video_latent = ["30", 0];
   for (const n of ["41", "51"]) g[n].inputs = { ...g[n].inputs, positive: ["22", 0], negative: ["22", 1] };
 }
+
+// A draft take: half the size (384x224, still multiples of 32) and about half the frames (still
+// 8n+1), with the take's seed and prompt, to see it before spending the full 768x448 render.
+export const draftLength = (length: number) => Math.max(9, 8 * Math.round((length - 1) / 16) + 1);
+// A key's frame in the draft: the same moment of the move, the move squeezed into fewer frames.
+export const draftFrame = (frame: number, length: number, draft: number) => Math.round((frame * (draft - 1)) / (length - 1));
+export function halveGraph(g: Graph) {
+  for (const n of Object.values(g)) {
+    if ((n.class_type === "ImageScale" || n.class_type === "EmptyLTXVLatentVideo") && typeof n.inputs.width === "number" && typeof n.inputs.height === "number") {
+      n.inputs.width = n.inputs.width / 2;
+      n.inputs.height = n.inputs.height / 2;
+    }
+  }
+}
