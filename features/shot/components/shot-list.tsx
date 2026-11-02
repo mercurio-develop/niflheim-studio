@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { chainLinks, chainNext, deleteShot, exampleShots, newShot, renameShot, reverseOf, reverseShot, selectShot } from "../actions/shots";
 import { SHOT_TYPES } from "../state";
 import { BoardToggle, FilmBoard, useBoard } from "./film-board";
+import { ChainToggle } from "./shot-chain";
 
 // A shot's row in the Film list: its number comes from the order, key 1 and the chosen take's frames
 // are project files, line is what happens. state: running (its take is shooting), chosen (a take is
@@ -23,7 +24,7 @@ const STATES: Record<ShotState, { label: string; icon: typeof Circle; className?
   keys: { label: "Key 1 painted, no take yet", icon: Circle, className: "text-foreground" },
   empty: { label: "Nothing made yet", icon: Circle },
 };
-function State({ state }: { state: ShotState }) {
+export function State({ state }: { state: ShotState }) {
   const { label, icon: Icon, className } = STATES[state];
   return <Icon aria-label={label} className={cn("size-3.5 shrink-0 text-muted-foreground", className)} />;
 }
@@ -43,7 +44,8 @@ const move = <T extends { id: string }>(list: T[], id: string, to: number) => {
 // under More); the active row renames or removes its shot.
 // + Chain next adds the shot after the active one, starting on its take's last frame (B_C on A_B).
 // Reverse, on a close-up of two, adds the same close-up after it on the other one speaking.
-// Board turns the list into the Film board (film-board.tsx): shots x key, take, chosen.
+// Board turns the list into the Film board (film-board.tsx): shots x key, take, chosen. Chain shows
+// the shots as linked nodes above the stage (shot-chain.tsx).
 // On an empty Film, Example: they meet fills in four shot rows, beside the link to the workflow.
 const WORKFLOW = "https://github.com/mercurio-develop/niflheim-studio/blob/main/docs/WORKFLOW.md";
 export function ShotList(props: { projectId: string; shots: ShotListRow[]; joins: Join[]; locked?: boolean; hasTake?: boolean; version?: string; empty?: boolean }) {
@@ -196,6 +198,7 @@ export function ShotList(props: { projectId: string; shots: ShotListRow[]; joins
           Shot
         </button>
         <BoardToggle disabled={busy} />
+        <ChainToggle />
         {active && (
           <button type="button" disabled={busy || !props.hasTake} onClick={() => run(() => chainNext(props.projectId))} title={props.hasTake ? `A new shot after ${active.name} that starts on the last frame of its take` : "Shoot a take first: the next shot starts on its last frame"} className="flex items-center gap-1 rounded-full border border-dashed px-2.5 py-0.5 text-xs text-muted-foreground transition-colors hover:border-ring/60 hover:text-foreground disabled:opacity-50">
             <Link2 className="size-3" />
