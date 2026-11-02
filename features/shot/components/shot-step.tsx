@@ -187,6 +187,16 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
   const missing = shootMissing({ kind, fromKey, keysReady: props.ready, canDraw, action: beats.start, sheet: !!props.sheet, anyoneIn: inShot.some((x) => x.on) }) ?? (needsKeys ? keyBlock : null);
   const canGenerate = !busy && !props.keysRunning && !missing;
   const last = takes.at(-1);
+  // What the centre plays: the take that was chosen (never the newest), else key 1 still.
+  const chosenTake = props.shot?.picked !== undefined ? takes[props.shot.picked] : undefined;
+  const activeKey1 = props.shots.find((s) => s.active)?.key1 ?? null;
+  const player = useRef<HTMLVideoElement>(null);
+  const replay = (id: string) => {
+    const v = player.current;
+    if (!v || !props.shots.find((s) => s.id === id)?.active) return;
+    v.currentTime = 0;
+    v.play().catch(() => {});
+  };
   const now: TakeSetup = { in: inShot.filter((x) => x.on).map((x) => x.name), subject: inShot.find((x) => x.id === subject)?.name, expression: expression || undefined, beats: { start: beats.start, then: beats.then || undefined, end: beats.end || undefined }, kind, move: props.move, seconds: Math.round(props.seconds * 10) / 10 };
   // What a running take's card shows behind it: the sheet a sheet-only take is shot from, else key 1.
   const startsFrom = (character && !fromKey ? (own?.drawn ?? props.sheet) : props.keyframes?.keys[0]) || null;
@@ -434,7 +444,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
       <div className="grid flex-1 items-start gap-6 px-4 py-6 lg:grid-cols-[17rem_minmax(0,1fr)_20rem]">
         <aside aria-label="Shots" className="nifl-enter flex min-w-0 flex-col gap-3 lg:sticky lg:top-4">
           <span className="font-mono text-xs text-muted-foreground">Shots · {props.shots.length}</span>
-          <ShotList projectId={props.projectId} shots={props.shots} joins={props.joins} locked={running} hasTake={takes.length > 0} empty={props.shots.length === 1 && !props.shot?.action && !takes.length && !props.shot?.line} version={`${props.move}|${inShot.filter((x) => x.on).map((x) => x.id)}|${says.who}`} />
+          <ShotList projectId={props.projectId} shots={props.shots} joins={props.joins} locked={running} hasTake={takes.length > 0} empty={props.shots.length === 1 && !props.shot?.action && !takes.length && !props.shot?.line} version={`${props.move}|${inShot.filter((x) => x.on).map((x) => x.id)}|${says.who}`} onPlay={replay} />
           <MakeAll projectId={props.projectId} busy={running || props.keysRunning} />
         </aside>
         <div className="flex min-w-0 flex-col gap-6">
@@ -442,6 +452,17 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
           <span className="font-mono text-xs text-muted-foreground">Shot {shotNo} of {props.shots.length}</span>
           <h1 className="text-2xl font-semibold tracking-tight">{props.shots.find((s) => s.active)?.name ?? "Say what happens"}</h1>
         </div>
+        {chosenTake ? (
+          <video key={chosenTake.video} ref={player} src={file(chosenTake.video)} aria-label={`Shot ${shotNo}, the chosen take`} autoPlay controls loop playsInline preload="auto" className="aspect-[768/448] w-full rounded-md border bg-black object-contain" />
+        ) : (
+          activeKey1 && (
+            <figure className="flex flex-col gap-1">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={file(activeKey1)} alt={`Shot ${shotNo}, key 1`} className="aspect-[768/448] w-full rounded-md border bg-black object-contain" />
+              <figcaption className="text-xs text-muted-foreground">Key 1: no take chosen yet.</figcaption>
+            </figure>
+          )
+        )}
         <ShotRow projectId={props.projectId} move={props.move} seconds={props.seconds} sayFor={seconds} locked={locked || running} cast={inShot} subject={subject} onCast={setInShotAction} start={beats.start} onStart={(v) => setBeats((b) => ({ ...b, start: v }))} says={says} onSays={setSays} camera={camera} fileUrl={file} face={face} details={details} guide={`${character ? `the character's sheet${fromKey ? ", with key 1 when the face matches" : ""}` : "the keyframes"}${kindChosen ? ", set by hand" : ""}`} detailsOpen={advanced} onDetailsOpen={setAdvanced} onReset={resetDetails} />
         {!mainOn && !subject && <p className="text-xs text-muted-foreground">Switch something on: the shot needs someone or something to be about.</p>}
         {locked && <p className="text-xs text-muted-foreground">Held while the frames are painted from these settings.</p>}
