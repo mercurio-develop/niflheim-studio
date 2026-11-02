@@ -6,6 +6,7 @@
 // on the 2.5 distilled model too.
 
 import type { Project, SceneAsset, SheetRow } from "@/lib/store";
+import { hdPass } from "./graph";
 
 type Graph = Record<string, { class_type: string; inputs: Record<string, unknown>; _meta?: { title: string } }>;
 
@@ -131,6 +132,7 @@ export function firstKeyOnly(g: Graph) {
   for (const n of Object.keys(g)) if (["2", "4", "6", "32"].includes(n) || Number(n) >= 200 && Number(n) < 300) delete g[n];
   g["34"].inputs.video_latent = ["31", 2];
   for (const n of ["41", "51"]) g[n].inputs = { ...g[n].inputs, positive: ["31", 0], negative: ["31", 1] };
+  hdPass(g);
 }
 
 // A -> B: a character take held at both ends, Key A at frame 0 (node 1) and Key B at the last
@@ -143,6 +145,7 @@ export function firstAndLastKeys(g: Graph, start?: number) {
   g["32"].inputs = { ...g["32"].inputs, positive: [FIRST_GUIDE, 0], negative: [FIRST_GUIDE, 1], latent: [FIRST_GUIDE, 2], frame_idx: -1 };
   g["34"].inputs.video_latent = ["32", 2];
   for (const n of ["41", "51"]) g[n].inputs = { ...g[n].inputs, positive: ["32", 0], negative: ["32", 1] };
+  hdPass(g);
 }
 
 // Keys A, B, C, D as the segments between them: A_B, B_C, C_D, each from one key to the next.
@@ -159,6 +162,7 @@ export function sheetOnly(g: Graph) {
   for (const n of Object.keys(g)) if (Number(n) >= 200 && Number(n) < 300) delete g[n];
   g["34"].inputs.video_latent = ["305", 2];
   for (const n of ["41", "51"]) g[n].inputs = { ...g[n].inputs, positive: ["305", 0], negative: ["305", 1] };
+  hdPass(g);
 }
 
 // @lantern in the action names a scene asset: its picture goes with the take (reference images) and

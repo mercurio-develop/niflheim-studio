@@ -46,6 +46,7 @@ export const PEAK_GB: Record<WorkflowName, number> = {
   "02_asset_crop": 0, // CPU crop, no model loaded
   "02_set_paint": 13.82,
   "02_set_fill": 13.58,
+  // The HD pass (1536x896) peaked the same on the card: the 22B model offloads either way (14_polishing/output/hd-shot).
   "03_shot": 13.77,
   "03_shot_layout": 13.95,
   "03_key_caption": 1.75,
