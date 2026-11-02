@@ -51,18 +51,22 @@ export function keysProblem(p: Project): string | null {
   return null;
 }
 
-// The kind a shot is suggested to be (decision 0014, 11_simple one-guide): a walk or a moving camera is about the
-// camera (Layout-to-Render on the clay clip, with Key 1); a still, close or first-person shot that
-// stays on its mark is about the character (the Ingredients sheet, with Key 1, no clay clip).
+// The kind a shot is suggested to be (decision 0014, 11_simple one-guide; 14_polishing guide-from-size):
+// a move through the set (a walk, or a walking preset before the actor stands on the stage) is about
+// the camera (its keyframes); a spoken line, a Mid, Close-up or Over-the-shoulder size, or a still,
+// close or first-person shot that stays on its mark is about the character (the sheet, with Key 1
+// when the face matches); any other moving camera follows its keyframes.
 const walks = (m: CameraMove) => {
   const at = (v?: Vec) => v?.join(",") ?? "";
   if (m.walk && at(m.walk.from) !== at(m.walk.to)) return true;
+  if (SHOT_TYPES.some((t) => t.id === m.preset && t.actor !== "stands")) return true;
   return new Set((m.moments ?? []).map((x) => at(x.marks.main?.at)).filter(Boolean)).size > 1;
 };
 export const suggestedKind = (p: Project): ShotKind => {
   const m = p.camera;
-  if (!m) return "character";
-  if (walks(m)) return "camera";
+  if (m && walks(m)) return "camera";
+  if (!m || p.shot?.line?.text.trim()) return "character";
+  if (m.size && m.size !== "long") return "character";
   return m.move === "static" || ["close", "pov"].includes(m.framing ?? "") ? "character" : "camera";
 };
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { Clapperboard, Dices, Download, Link2, Lock, LockOpen, Plus, Trash2, X } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -62,15 +63,34 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [beats.start, beats.then, beats.end]);
   // The line one of them says, saved the same way (an empty one clears it).
+  // A line that comes or goes changes the suggested guide (state.ts suggestedKind): the page reads it again.
+  const router = useRouter();
   const [says, setSays] = useState<Says>({ who: props.shot?.line?.who ?? "", text: props.shot?.line?.text ?? "" });
   const typedSays = useRef(false);
+  const spoken = useRef(!!says.text.trim());
   useEffect(() => {
     if (!typedSays.current) return void (typedSays.current = true);
-    const t = setTimeout(() => void saveLine(props.projectId, says).catch(() => {}), 600);
+    const t = setTimeout(
+      () =>
+        void saveLine(props.projectId, says).then(() => {
+          if (spoken.current !== !!says.text.trim()) router.refresh();
+          spoken.current = !!says.text.trim();
+        }, () => {}),
+      600,
+    );
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [says.who, says.text]);
   const kind = props.shot?.kind ?? props.suggested;
+  // The guide follows the shot (its size, its line, a walk) with no question first: a shot whose
+  // guide is the one suggested before takes the new suggestion; one set otherwise under Guide keeps it.
+  const suggestedWas = useRef(props.suggested);
+  useEffect(() => {
+    const was = suggestedWas.current;
+    suggestedWas.current = props.suggested;
+    if (was !== props.suggested && props.shot?.kind === was) void setShotKind(props.projectId, props.suggested).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.suggested]);
   const [expression, setExpression] = useState(props.shot?.expression ?? "");
   const [fromKey, setFromKey] = useState(true);
   const [edits, setEdits] = useState<PromptParts>({}); // What the model is told, edited for the next take only
@@ -409,7 +429,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
           <span className="font-mono text-xs text-muted-foreground">Shot {shotNo} of {props.shots.length}</span>
           <h1 className="text-2xl font-semibold tracking-tight">{props.shots.find((s) => s.active)?.name ?? "Say what happens"}</h1>
         </div>
-        <ShotRow projectId={props.projectId} move={props.move} seconds={props.seconds} sayFor={seconds} locked={locked || running} cast={inShot} subject={subject} onCast={setInShotAction} start={beats.start} onStart={(v) => setBeats((b) => ({ ...b, start: v }))} says={says} onSays={setSays} camera={camera} fileUrl={file} face={face} details={details} detailsOpen={advanced} onDetailsOpen={setAdvanced} onReset={resetDetails} />
+        <ShotRow projectId={props.projectId} move={props.move} seconds={props.seconds} sayFor={seconds} locked={locked || running} cast={inShot} subject={subject} onCast={setInShotAction} start={beats.start} onStart={(v) => setBeats((b) => ({ ...b, start: v }))} says={says} onSays={setSays} camera={camera} fileUrl={file} face={face} details={details} guide={character ? `the character's sheet${fromKey ? ", with key 1 when the face matches" : ""}` : "the keyframes"} detailsOpen={advanced} onDetailsOpen={setAdvanced} onReset={resetDetails} />
         {!mainOn && !subject && <p className="text-xs text-muted-foreground">Switch something on: the shot needs someone or something to be about.</p>}
         {locked && <p className="text-xs text-muted-foreground">Held while the frames are painted from these settings.</p>}
         <div className="flex min-w-0 flex-col gap-4">
