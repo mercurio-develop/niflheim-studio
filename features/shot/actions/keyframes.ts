@@ -4,13 +4,13 @@ import path from "node:path";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { BEAT_NAMES, focusPhrase, keyBeats, keyFrames, type BeatName } from "@/lib/camera";
+import { BEAT_NAMES, focusPhrase, keyBeats, keyFrames, placeAt, type BeatName } from "@/lib/camera";
 import { runWorkflow } from "@/lib/comfy";
 import { startJob } from "@/lib/jobs";
-import { sceneKey } from "@/lib/progress";
-import { getProject, projectDir, updateProject, type Keyframes, type Project } from "@/lib/store";
+import { mainInShot, sceneKey, shotAssets } from "@/lib/progress";
+import { getProject, projectDir, updateProject, type CharacterPose, type Keyframes, type Project } from "@/lib/store";
 import { styleById } from "@/lib/styles";
-import { asShot, beatsKey } from "../state";
+import { asShot, beatsKey, subjectOf } from "../state";
 import { faceFixable, faceReference, matchFace } from "../face";
 import { nameInCaption, whoOf } from "../ingredients";
 
@@ -48,16 +48,44 @@ function blocksPhrase(p: Project) {
 }
 
 const KEEP = "Keep everything in this picture exactly where it is and add nothing new: no new objects, nothing in the hands that is not already there.";
-function keyPrompt(p: Project, note: string) {
-  const style = styleById(p.set?.style || p.character.style).phrase;
+
+// Who and what is on the shot, as key 1 shows them: the main character unless they are off, then the
+// placed assets not off, the subject first; a character with the pose they wear at that frame. Only
+// these are named: naming the fox on a barrel-only shot painted a fox into key 1.
+type On = { name: string; pose?: string; character: boolean };
+const the = (name: string) => (/^(a|an|the) /i.test(name) ? name.replace(/^(a|an) /i, "the ") : `the ${name}`);
+function whoIsOn(p: Project, frame: number): On[] {
+  const pose = (who: string, list?: CharacterPose[]) => {
+    const id = p.camera ? placeAt(p.camera, who, { at: [0, 0, 0], turn: 0 }, frame).pose : undefined;
+    return list?.find((x) => x.id === id)?.label.trim().toLowerCase() || undefined;
+  };
+  const main: On[] = mainInShot(p) ? [{ name: p.character.prompt ? whoOf(p.character.prompt).name : "the character", pose: pose("main", p.poses), character: true }] : [];
+  const lead = subjectOf(p)?.id;
+  const assets = shotAssets(p).filter((a) => a.at).sort((a, b) => Number(b.id === lead) - Number(a.id === lead));
   return [
+    ...main,
+    ...assets.map((a) => {
+      const m = a.kind === "character" ? p.cast?.find((c) => c.id === a.cid) : undefined;
+      return { name: m?.character.prompt ? whoOf(m.character.prompt).name : the(a.name.trim()), pose: a.kind === "character" ? pose(a.id, m?.poses) : undefined, character: a.kind === "character" };
+    }),
+  ];
+}
+const and = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
+const named = (on: On[]) => (on.length ? `On this shot: ${and(on.map((o) => (o.pose ? `${o.name} (${o.pose})` : o.name)))}, exactly as in the picture; nobody and nothing else.` : "Nobody is on this shot: add no one.");
+
+// The names first, then KEEP (a later key's beat takes its place, promptFor).
+function keyPrompt(p: Project, frame: number, note: string) {
+  const style = styleById(p.set?.style || p.character.style).phrase;
+  const on = whoIsOn(p, frame);
+  return [
+    named(on),
     KEEP,
-    `Make it one finished frame, ${style}: light the character so they belong in the scene with a soft shadow on the ground, repaint smeared, jagged or broken patches cleanly, and fill any black holes at the edges with the scene around them. Same camera framing.`,
+    `Make it one finished frame, ${style}: ${on.length ? `light ${and(on.map((o) => o.name))} to belong in the scene with a soft shadow on the ground, ` : ""}repaint smeared, jagged or broken patches cleanly, and fill any black holes at the edges with the scene around them. Same camera framing.`,
     // Relighting turned a black cat brown with glowing eyes (06_cast stage-cast proof): the light may
     // change, the characters may not.
-    "Every character keeps their own colours, markings, fur, skin and clothes exactly as they are; only the light on them changes.",
-    // Named, so the repaint keeps what they are (a cyan dragon stayed a dragon, not a dinosaur).
-    p.character.prompt ? `The main character is ${whoOf(p.character.prompt).name.replace(/^the /, "a ")}, exactly as in the picture.` : "",
+    on.some((o) => o.character)
+      ? "Every character keeps their own colours, markings, fur, skin and clothes exactly as they are; only the light on them changes."
+      : "Everything keeps its own colours, markings and materials exactly as they are; only the light on it changes.",
     blocksPhrase(p),
     focusPhrase(p.camera),
     note,
@@ -90,7 +118,7 @@ export async function saveKeys(id: string, form: FormData, rawNote: unknown, raw
     raw.push(rel(id, file));
   }
   const s = seed();
-  await updateProject(id, (q) => void (q.keyframes = { frames, raw, keys: raw.map(() => null), captions: raw.map(() => null), prompt: keyPrompt(asShot(q), note), note, seed: s, key, at: new Date().toISOString(), detail }));
+  await updateProject(id, (q) => void (q.keyframes = { frames, raw, keys: raw.map(() => null), captions: raw.map(() => null), prompt: keyPrompt(q, frames[0], note), note, seed: s, key, at: new Date().toISOString(), detail }));
   await refine(id, raw.map((_, i) => i));
   done(id);
 }
@@ -143,16 +171,27 @@ function notePainted(q: Project, which: number[] = []) {
     k.beats = staleKeys(q).length ? "" : beatsKey(q);
   };
 }
-const acting = (beat: string) => `Show the moment the character ${beat}: change their pose, hands and expression to show it clearly; things already in the picture may be in their hands or at their mouth. Keep the place, everything else where it is, the camera framing and the light.`;
+// The beat, said of the one it is about (the subject, first on); a thing has no pose, hands or face.
+const acting = (lead: On | undefined, beat: string) =>
+  lead?.character
+    ? `Show the moment ${lead.name} ${beat}: change their pose, hands and expression to show it clearly; things already in the picture may be in their hands or at their mouth. Keep the place, everything else where it is, the camera framing and the light.`
+    : `Show the moment ${lead ? `${lead.name} ` : ""}${beat}, clearly. Keep the place, everything else where it is, the camera framing and the light.`;
+// p: the project itself, not asShot (whoIsOn reads who is off).
 const promptFor = (p: Project, k: Keyframes, i: number) => {
   const beat = beatOf(p, k, i);
   if (!beat) return k.prompt;
-  return k.prompt.includes(KEEP) ? k.prompt.replace(KEEP, acting(beat)) : `${acting(beat)} ${k.prompt}`;
+  const act = acting(whoIsOn(p, k.frames[0])[0], beat);
+  return k.prompt.includes(KEEP) ? k.prompt.replace(KEEP, act) : `${act} ${k.prompt}`;
 };
 
 // Later keys see the painted first key as Qwen's picture 2, so every key keeps the same person,
 // clothes and light (without it each key invented its own character and the take swapped people).
-const SAME_AS_FIRST = "Picture 2 is the first frame of this same shot: the character must be the same person as in picture 2 (face, hair, clothes, build and colours) under the same light. Keep the layout of picture 1.";
+const sameAsFirst = (on: On[]) => {
+  const cast = on.filter((o) => o.character).map((o) => o.name);
+  return cast.length
+    ? `Picture 2 is the first frame of this same shot: ${and(cast)} must look the same as in picture 2 (face, hair, clothes, build and colours) under the same light. Keep the layout of picture 1.`
+    : "Picture 2 is the first frame of this same shot: everything on it must look the same as in picture 2 under the same light. Keep the layout of picture 1.";
+};
 const withFirst = (g: Record<string, { class_type: string; inputs: Record<string, unknown> }>) => {
   g["30"] = { class_type: "LoadImage", inputs: { image: "" } };
   g["31"] = { class_type: "FluxKontextImageScale", inputs: { image: ["30", 0] } };
@@ -164,7 +203,8 @@ const withFirst = (g: Record<string, { class_type: string; inputs: Record<string
 // job; every key uses the saved prompt and seed, a re-rolled one a new seed. Key 1 goes first and
 // is the reference for the rest (in a continued shot, key 1 is the previous take's last frame).
 async function refine(id: string, which: number[], reroll = false) {
-  const p = asShot(await load(id));
+  const whole = await load(id);
+  const p = asShot(whole);
   const k = p.keyframes;
   if (!k) throw new Error("Make the keyframes first.");
   await startJob(id, "keyframes", async (ctx) => {
@@ -181,7 +221,7 @@ async function refine(id: string, which: number[], reroll = false) {
         workflow: "01_edit.api.json",
         onSubmit: ctx.track,
         edit: ref ? withFirst : undefined,
-        set: [["17", "prompt", ref ? `${promptFor(p, k, i)} ${SAME_AS_FIRST}` : promptFor(p, k, i)], ["22", "seed", reroll ? seed() : k.seed]],
+        set: [["17", "prompt", ref ? `${promptFor(whole, k, i)} ${sameAsFirst(whoIsOn(whole, k.frames[0]))}` : promptFor(whole, k, i)], ["22", "seed", reroll ? seed() : k.seed]],
         images: [["1", abs(id, k.raw[i])], ...(ref ? [["30", ref] as [string, string]] : [])],
         output: "28",
         outDir,
