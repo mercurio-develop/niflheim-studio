@@ -294,3 +294,27 @@ export async function exampleShots(id: string) {
   });
   done(id);
 }
+
+// Recreate and Try again on a take in the rail: the shot is set back to what that take was made from
+// (its beats, expression, guide, who is in it and whom it is about), so the next take shoots it again;
+// the camera is not, it stays as it is now. Returns what the take was made from for the composer.
+export async function restoreTake(id: string, raw: unknown) {
+  const i = z.number().int().min(0).parse(raw);
+  const out: { beats?: { start: string; then?: string; end?: string }; expression?: string } = {};
+  await updateProject(id, (q) => {
+    idle(q);
+    const t = q.shot?.takes[i];
+    if (!t) throw new Error("No such take.");
+    if (!t.setup) throw new Error("This take is older than its setup: it cannot be made again.");
+    const s = t.setup;
+    const names = castNames(q);
+    const idOf = (n?: string) => [...names].find(([, x]) => x === n)?.[0];
+    const off = [...names.keys()].filter((k) => !s.in.includes(names.get(k)!));
+    const action = [s.beats.start, s.beats.then, s.beats.end].map((x) => x?.trim()).filter(Boolean).join(", then ");
+    const subject = idOf(s.subject);
+    q.shot = { ...q.shot!, beats: s.beats, action, expression: s.expression, kind: s.kind, off, subject: subject === "main" ? undefined : subject };
+    Object.assign(out, { beats: s.beats, expression: s.expression });
+  });
+  done(id);
+  return out as { beats: { start: string; then?: string; end?: string }; expression?: string };
+}
