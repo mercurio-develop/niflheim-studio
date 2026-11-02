@@ -251,13 +251,13 @@ export async function videoLine(id: string, rawBeats: unknown, rawExpression?: u
 }
 
 export async function renderTake(id: string, raw: unknown) {
-  await shoot(id, Input.parse(raw), false);
+  await shot(id, Input.parse(raw), false);
 }
 
 // One Shoot: the browser's captures of today's stale keys and of the move's clay clip are saved
 // (the keys painted and the clip joined, each as its own job), then one shot job waits for them,
 // shoots up to `tries` takes and picks the steadiest. The browser draws only what is stale.
-export async function oneShoot(id: string, form: FormData, raw: unknown) {
+export async function oneShot(id: string, form: FormData, raw: unknown) {
   const input = Input.parse(raw);
   const p = await getProject(id);
   if (!p) throw new Error("Project not found.");
@@ -272,7 +272,7 @@ export async function oneShoot(id: string, form: FormData, raw: unknown) {
   if (q && beatsStale(q) && ((q.shot?.kind ?? suggestedKind(q)) === "camera" || input.fromKey)) await repaintKeys(id);
   // Stop after the keyframes: they are painted (as their own job) for you to check before shooting.
   if (input.keysOnly) return done(id);
-  await shoot(id, input, true);
+  await shot(id, input, true);
 }
 
 // Waits for the keys and the clay clip being made for this shoot; a key that failed ends it.
@@ -290,7 +290,7 @@ async function settled(id: string, ctx: { alive: () => Promise<boolean>; progres
   }
 }
 
-async function shoot(id: string, input: ReturnType<typeof Input.parse>, wait: boolean) {
+async function shot(id: string, input: ReturnType<typeof Input.parse>, wait: boolean) {
   const { beats: rawBeats, action, tries, expression, fromKey } = input;
   // toKey: a Character take from Key 1 to the last key (A -> B), both held beside the sheet.
   const negative = DEFAULT_NEGATIVE;

@@ -2,12 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { DEFAULT_MOVE, MOVES, presetMove } from "@/lib/camera";
-import { currentFill } from "@/lib/progress";
+import { DEFAULT_MOVE, MOVES, presetMove, SIZES, sizeMove, type SizeId, type Subject } from "@/lib/camera";
+import { currentFill, mainInShot, shotAssets } from "@/lib/progress";
 import { reelOrder } from "@/features/reel/clips";
 import { DEFAULT_NEGATIVE } from "../graph";
 import { seedShot } from "./continuity";
-import { SHOT_TYPES } from "../state";
+import { SHOT_TYPES, sizeOf, suggestedKind } from "../state";
 import { allShots, getProject, SHOT_FIELDS, updateProject, type Project, type ShotData } from "@/lib/store";
 
 const done = (id: string) => {
@@ -37,12 +37,23 @@ function load(q: Project, shot: string) {
 const ShotId = z.string().regex(/^s\d{1,3}$/);
 const Name = z.string().trim().min(1).max(40);
 
-// A new shot of the same scene, starting from a camera move preset; it becomes the active one.
-// A new shot from a preset (SHOT_TYPES: framing, move, the actor's walk, kind and length together)
+// A size made into the shot's camera (lib/camera.ts sizeMove). Over-the-shoulder needs two on the
+// stage: the character speaks (else the first one in the shot) and the next one listens.
+function sizeCamera(q: Project, size: SizeId) {
+  if (size !== "over-shoulder") return sizeMove(size);
+  const main = mainInShot(q) && q.stage?.at ? [{ id: "main", s: { at: q.stage.at, height: q.stage.height, turn: q.stage.turn } }] : [];
+  const others = shotAssets(q).filter((a) => a.at && a.kind === "character").map((a) => ({ id: a.id, s: { at: a.at!, height: a.height, turn: a.turn } }));
+  const who: { id: string; s: Subject }[] = [...main, ...others];
+  return who.length < 2 ? sizeMove(size) : sizeMove(size, { speaker: who[0].id, at: who[0].s, listener: who[1].s });
+}
+
+// A new shot, active from now: by its size (SIZES, the row's first question: framing and a gentle
+// default move) or, under More, from a preset (SHOT_TYPES: framing, move, the actor's walk, kind and length together)
 // or, under More, from a bare camera move. The walk needs the actor on the stage; without them the
 // shot gets the camera half and the walk comes when the preset is picked again in Camera.
 export async function newShot(id: string, raw: unknown) {
-  const key = z.enum([...SHOT_TYPES.map((t) => t.id), ...MOVES.map((m) => m.id)] as [string, ...string[]]).parse(raw);
+  const key = z.enum([...SIZES.map((x) => x.id), ...SHOT_TYPES.map((t) => t.id), ...MOVES.map((m) => m.id)] as [string, ...string[]]).parse(raw);
+  const size = SIZES.find((x) => x.id === key);
   const type = SHOT_TYPES.find((t) => t.id === key);
   const spec = MOVES.find((m) => m.id === (type?.move ?? key))!;
   await updateProject(id, (q) => {
@@ -50,8 +61,13 @@ export async function newShot(id: string, raw: unknown) {
     park(q);
     const n = Math.max(0, ...(q.shots ?? []).map((s) => Number(s.id.slice(1)))) + 1;
     const shot = `s${n}`;
-    q.shots = [...(q.shots ?? []), { id: shot, name: `Shot ${n} · ${type?.label ?? spec.label}` }];
+    q.shots = [...(q.shots ?? []), { id: shot, name: `Shot ${n} · ${size?.label ?? type?.label ?? spec.label}` }];
     load(q, shot);
+    if (size) {
+      q.camera = sizeCamera(q, size.id);
+      q.shot = { action: "", negative: DEFAULT_NEGATIVE, takes: [], kind: suggestedKind(q) };
+      return;
+    }
     const cam = currentFill(q)?.camera;
     const at = q.stage?.at;
     q.camera = type
@@ -60,6 +76,21 @@ export async function newShot(id: string, raw: unknown) {
         : { ...DEFAULT_MOVE, preset: type.id, framing: type.framing, move: type.move, amount: type.amount, seconds: type.seconds }
       : { ...DEFAULT_MOVE, move: spec.id, amount: spec.value };
     if (type) q.shot = { action: "", negative: DEFAULT_NEGATIVE, takes: [], kind: type.kind };
+  });
+  done(id);
+}
+
+// The active shot's size for the shot row (none for the painting's view, first person or free).
+export async function shotSize(id: string) {
+  return sizeOf((await getProject(id))?.camera) ?? null;
+}
+
+// The shot row's size select: the active shot's camera starts again from that size.
+export async function setShotSize(id: string, raw: unknown) {
+  const size = z.enum(SIZES.map((x) => x.id) as [SizeId, ...SizeId[]]).parse(raw);
+  await updateProject(id, (q) => {
+    idle(q);
+    q.camera = sizeCamera(q, size);
   });
   done(id);
 }

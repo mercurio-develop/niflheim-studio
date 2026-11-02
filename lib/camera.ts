@@ -13,13 +13,14 @@ export type FocusId = "deep" | "soft" | "strong";
 // to: where the camera ends, when moved off the preset's end. walk: the character crosses the stage
 // from one spot to another over the shot (none: they stand at the placement). pose: one of the
 // character's poses (none: as designed); poseThen: the pose the second half of the keys show.
+// size: the shot size New shot set it from (SIZES).
 // subject: what the camera works around: "main" (the default, the step-1 character), an asset id
 // (a cast member or an object on the stage) or "none" (the painting's look point, a free camera).
 // moments: the shot blocked as key moments (decision 0013): at each, optionally where the camera is
 // and looks, and for anyone on the stage (who: "main" or an asset id) where they stand, which way
 // they face and which pose they wear. The keys are taken at the moments; between them positions
 // and turns ease, a pose holds until the next moment sets another. None: the move above as before.
-export type CameraMove = { preset?: string; side?: 1 | -1; move: MoveId; amount: number; seconds: number; ease: boolean; framing?: FramingId; from?: Vec; to?: Vec; walk?: { from: Vec; to: Vec }; focus?: FocusId; pose?: string; poseThen?: string; subject?: string; moments?: Moment[] };
+export type CameraMove = { preset?: string; size?: SizeId; side?: 1 | -1; move: MoveId; amount: number; seconds: number; ease: boolean; framing?: FramingId; from?: Vec; to?: Vec; walk?: { from: Vec; to: Vec }; focus?: FocusId; pose?: string; poseThen?: string; subject?: string; moments?: Moment[] };
 export type Mark = { at?: Vec; turn?: number; pose?: string };
 export type Moment = { frame: number; camera?: { from: Vec; look: Vec }; marks: Record<string, Mark> };
 // at: where the character stands at that frame.
@@ -110,7 +111,8 @@ export function subjectOf(cam: StageCamera, main: Subject, m: CameraMove, others
 export function start(cam: StageCamera, who: Subject, m: CameraMove): Pose {
   const chest = aim(cam, who.at, who.height);
   const f = m.framing ?? "painting";
-  if (f === "free" && m.from) return { position: m.from, target: chest };
+  // Over-the-shoulder looks at the speaker's face, past the listener's shoulder.
+  if (f === "free" && m.from) return { position: m.from, target: m.size === "over-shoulder" ? add(who.at, [0, who.height * 0.88, 0]) : chest };
   if (f === "pov") {
     const a = (who.turn * Math.PI) / 180;
     const facing: Vec = [Math.sin(a), 0, Math.cos(a)];
@@ -218,6 +220,37 @@ export function presetMove(cam: StageCamera, who: Subject, p: ShotPreset, side: 
   const start = poses(cam, who, m)[0].position;
   const walk = p.actor === "across" ? crossWalk({ ...who, turn: side > 0 ? who.turn : who.turn + 180 }, start) : approachWalk(who, start);
   return { ...m, walk };
+}
+
+// The shot sizes New shot asks for: each sets the framing and a gentle default move. A long shot
+// tracks slowly across the place; mid and close hold. Over-the-shoulder is a close-up from behind
+// the one listening, aimed at the one speaking (overShoulder); without two on the stage it is a
+// close-up that holds.
+export type SizeId = "long" | "mid" | "close" | "over-shoulder";
+export const SIZES: { id: SizeId; label: string; line: string; framing: FramingId; move: MoveId; amount: number; seconds: number }[] = [
+  { id: "long", label: "Long", line: "All of them and the place around them; the camera tracks slowly.", framing: "long", move: "track", amount: 0.5, seconds: 4 },
+  { id: "mid", label: "Mid", line: "Waist up; the camera holds.", framing: "mid", move: "static", amount: 0, seconds: 4 },
+  { id: "close", label: "Close-up", line: "Head and shoulders; the camera holds.", framing: "close", move: "static", amount: 0, seconds: 4 },
+  { id: "over-shoulder", label: "Over-the-shoulder", line: "Close behind the one listening, on the one speaking; the camera holds.", framing: "close", move: "static", amount: 0, seconds: 4 },
+];
+
+// Behind the listener's right shoulder, a little above it, so the speaker is framed past it.
+export function overShoulder(speaker: Subject, listener: Subject): Vec {
+  const k = (listener.frame ?? listener.height) / 1.7;
+  const d: Vec = [speaker.at[0] - listener.at[0], 0, speaker.at[2] - listener.at[2]];
+  const dir = scale(d, 1 / (len(d) || 1));
+  const right: Vec = [-dir[2], 0, dir[0]];
+  return add(listener.at, add(add(scale(dir, -0.6 * k), scale(right, 0.35 * k)), [0, listener.height * 0.92, 0]));
+}
+
+// A size made into a camera move. pair: for over-the-shoulder, who speaks (subject: "main" or an
+// asset id) and who listens; the camera stands behind the listener (a free framing at that spot)
+// and works around the speaker.
+export function sizeMove(size: SizeId, pair?: { speaker: string; at: Subject; listener: Subject }): CameraMove {
+  const z = SIZES.find((x) => x.id === size)!;
+  const m: CameraMove = { ...DEFAULT_MOVE, size: z.id, framing: z.framing, move: z.move, amount: z.amount, seconds: z.seconds, ease: true };
+  if (size !== "over-shoulder" || !pair) return m;
+  return { ...m, framing: "free", from: overShoulder(pair.at, pair.listener), subject: pair.speaker };
 }
 
 export function clampWalk(from: Vec, to: Vec): Vec {

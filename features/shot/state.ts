@@ -1,6 +1,6 @@
-import { frameCount } from "@/lib/camera";
+import { frameCount, SIZES } from "@/lib/camera";
 import { mainInShot, placementStale, sceneKey, shotAssets } from "@/lib/progress";
-import type { CameraMove, ShotPreset, Vec } from "@/lib/camera";
+import type { CameraMove, ShotPreset, SizeId, Vec } from "@/lib/camera";
 import type { Project, ShotKind } from "@/lib/store";
 
 // What the Shots page and the take action both need to know about the active shot. Plain helpers
@@ -79,3 +79,7 @@ export const SHOT_TYPES: (ShotPreset & { label: string; line: string; kind: Shot
   { id: "orbit", label: "Hero orbit", line: "The camera circles them, 30 degrees; they stand.", framing: "mid", move: "arc", amount: 30, seconds: 4, actor: "stands", kind: "camera" },
   { id: "reaction", label: "Reaction", line: "Close on their face; the camera holds.", framing: "close", move: "static", amount: 0, seconds: 4, actor: "stands", kind: "character" },
 ];
+
+// The shot's size (lib/camera.ts SIZES), for the shot row: the one it was set from, else the one
+// its framing reads as; none for the painting's view, first person or a free camera.
+export const sizeOf = (m?: CameraMove | null): SizeId | undefined => m?.size ?? SIZES.find((x) => x.id === m?.framing)?.id;

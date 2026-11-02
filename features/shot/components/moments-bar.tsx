@@ -18,8 +18,8 @@ export function MomentsBar(props: {
   onAdd: () => void; // a moment between the picked one and the next
   onDelete: (i: number) => void;
   onFrame: (i: number, frame: number) => void;
-  canShoot: boolean; // camera mode is on: Use this view stores the view for the picked moment
-  onShoot: () => void;
+  canShot: boolean; // camera mode is on: Use this view stores the view for the picked moment
+  onShot: () => void;
   warnings: string[];
 }) {
   const label = (i: number) => (i === 0 ? "Start" : i === props.moments.length - 1 ? "End" : `Moment ${i + 1}`);
@@ -69,11 +69,11 @@ export function MomentsBar(props: {
           </div>
           <span className="text-xs text-muted-foreground">Camera</span>
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-            <Button size="sm" variant="outline" disabled={!props.canShoot} onClick={props.onShoot}>
+            <Button size="sm" variant="outline" disabled={!props.canShot} onClick={props.onShot}>
               <Camera data-icon="inline-start" />
               Use this view
             </Button>
-            {props.canShoot ? "Frames this moment from where the flown camera looks." : "Turn on Fly the camera, frame the view, then Use this view."}
+            {props.canShot ? "Frames this moment from where the flown camera looks." : "Turn on Fly the camera, frame the view, then Use this view."}
           </div>
           <span />
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
