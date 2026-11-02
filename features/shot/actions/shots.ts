@@ -249,3 +249,48 @@ function chainRun(p: Project, to: string) {
   for (let i = order.indexOf(to); i > 0 && shots.find((s) => s.id === order[i])?.seededFrom?.shot === order[i - 1]; i--) run[order[i]] = true;
   return run;
 }
+
+// "Example: they meet": the forest example as four shot rows, on the roster's first two characters
+// (A: the main one, B: the next one on the stage). Each is a newShot by its size, then who is in it,
+// what happens and what is said; the blank shot left from the start goes and the rows count from 1.
+const EXAMPLE: { size: SizeId; who: "A" | "B" | "AB"; action: string; says?: { who: "A" | "B"; text: string } }[] = [
+  { size: "long", who: "A", action: "A runs" },
+  { size: "mid", who: "AB", action: "A finds B" },
+  { size: "close", who: "AB", action: "B looks up at A", says: { who: "B", text: "You're late." } },
+  { size: "close", who: "AB", action: "A catches their breath", says: { who: "A", text: "I ran." } },
+];
+export async function exampleShots(id: string) {
+  const p = await getProject(id);
+  if (!p) throw new Error("Project not found.");
+  idle(p);
+  const shots = allShots(p);
+  if (shots.some((s) => s.shot?.action || s.shot?.takes?.length || s.shot?.line)) throw new Error("The example starts on an empty Film.");
+  const names = castNames(p);
+  const two = ["main", ...(p.sceneAssets ?? []).filter((a) => a.kind === "character").map((a) => a.id)].slice(0, 2);
+  if (two.length < 2) throw new Error("The example needs two characters: put a second one on the stage in Place.");
+  const ids = { A: two[0], B: two[1] };
+  const say = (s: string) => s.replace(/\b[AB]\b/g, (k) => names.get(ids[k as "A" | "B"]) ?? k);
+  for (const row of EXAMPLE) {
+    await newShot(id, row.size);
+    await updateProject(id, (q) => {
+      const speaker = row.says ? ids[row.says.who] : row.who === "B" ? ids.B : ids.A;
+      const off = row.who === "AB" ? [] : [row.who === "A" ? ids.B : ids.A];
+      const action = say(row.action);
+      q.camera = { ...q.camera!, subject: speaker === "main" ? undefined : speaker };
+      q.shot = {
+        ...q.shot!,
+        action,
+        beats: { start: action },
+        off,
+        subject: speaker === "main" ? undefined : speaker,
+        line: row.says ? { who: speaker, text: row.says.text } : undefined,
+      };
+    });
+  }
+  await updateProject(id, (q) => {
+    const blank = new Set(shots.map((s) => s.id));
+    q.shots = q.shots!.filter((s) => !blank.has(s.id)).map((s, i) => ({ ...s, name: s.name.replace(/^Shot \d+/, `Shot ${i + 1}`) }));
+    for (const s of blank) delete q.stash?.[s];
+  });
+  done(id);
+}
