@@ -12,7 +12,7 @@ import { runWorkflow } from "@/lib/comfy";
 import { cancelJob, startJob } from "@/lib/jobs";
 import { takeProblem } from "@/lib/job-sheet";
 import { allShots, getProject, projectDir, updateProject, type Project, type Take, type TakeScore, type TakeSetup } from "@/lib/store";
-import { styleById } from "@/lib/styles";
+import { shotPlace } from "@/features/scene/prompt";
 import { DEFAULT_NEGATIVE, draftFrame, draftLength, END_NEW_POSE_STRENGTH, END_STRENGTH, halveGraph, middleImageNode, shapeShot } from "../graph";
 import { asShot, beatsStale, keysProblem, subjectOf, suggestedKind } from "../state";
 import { addHandleImages, addIngredients, castNames, chainPairs, HANDLE_NODE, resolveHandles, firstAndLastKeys, firstKeyOnly, figureNouns, namedCaptions, sheetOnly, SHEET_FRAMES, SHEET_NODE, sheetPrompt, shortName, slug, whoOf, withSheet } from "../ingredients";
@@ -84,7 +84,9 @@ export type Beats = { start: string; then?: string; end?: string };
 // Who it is about is said by their roster name (characterName, see shotView) with their prompt once,
 // then by name alone ("Ari runs", never "the character"); unnamed, by the start of their prompt.
 function shotPrompt(p: ShotView, b: Beats) {
-  const style = styleById(p.set?.style || p.character.style).phrase;
+  // The place in the set's composed words and its style phrase (features/scene/prompt.ts), so a
+  // painterly set is never said as a "photograph" nor framed twice.
+  const { place, phrase: style } = shotPlace(p.set?.prompt ?? "", p.set?.style || p.character.style || "painterly");
   const m = p.camera;
   const pov = m?.framing === "pov";
   const clean = (x?: string) => x?.trim().replace(/[.\s]+$/, "");
@@ -94,7 +96,7 @@ function shotPrompt(p: ShotView, b: Beats) {
   const who = name ?? shortName(about);
   const first = name && about && !about.toLowerCase().startsWith(name.toLowerCase()) ? `${name}, ${about},` : about || who;
   const lines = [
-    locked ?? `${FRAMING_WORDS[m?.framing ?? "painting"]}${p.set?.prompt ? ` of ${clean(p.set.prompt)}` : ""}.`,
+    locked ?? `${FRAMING_WORDS[m?.framing ?? "painting"]}${place ? ` of ${clean(place)}` : ""}.`,
     pov ? `Seen through the eyes of ${first.replace(/,$/, "")}, who ${clean(b.start)}.` : `${capital(first)} ${clean(b.start)}.`,
     cast(p) ? `Also in the scene: ${cast(p)}.` : "",
     m?.walk ? "They walk steadily across the ground." : "",
@@ -230,7 +232,7 @@ function sheetFor(p: Project, video: string, expression?: string) {
   const items = sheet.cells.filter((c) => c.kind === "item" && c.image).map((c) => c.label);
   const props = (own?.props ?? []).map((aid) => p.sceneAssets?.find((a) => a.id === aid)).filter(Boolean).map((a) => ({ name: a!.name, description: a!.prompt, kind: a!.kind }));
   const said = expression ? `${video} Their expression: ${expression}.` : video;
-  return { file: own?.drawn ?? sheet.drawn, prompt: withSheet(sheetPrompt(own?.rows ?? sheet.rows, who, props, p.set?.prompt, items), said) };
+  return { file: own?.drawn ?? sheet.drawn, prompt: withSheet(sheetPrompt(own?.rows ?? sheet.rows, who, props, shotPlace(p.set?.prompt ?? "", p.set?.style || p.character.style || "painterly").place, items), said) };
 }
 
 // The shot's own sheet, drawn when it is not the one a Character take wants: the pose Key 1 wears
