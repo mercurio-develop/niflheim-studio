@@ -115,3 +115,18 @@ export async function redoSeam(id: string, rawAt: unknown) {
   });
   done(id);
 }
+
+// Each join's seam, by join index (between clip at and at + 1, as exportReel counts them):
+// made (its video and seed) or to render on the next export. Joins that are not seams are left out.
+export async function seamStates(id: string): Promise<{ at: number; video: string | null; seed: number | null }[]> {
+  const p = await getProject(id);
+  if (!p) throw new Error("Project not found.");
+  const shots = allShots(p);
+  const clips = reelClips(p).filter((c) => reelTake(shots.find((s) => s.id === c.shot)?.shot)).map((c) => ({ ...c, video: clipVideo(id, c.video) }));
+  const plan = seamPlan(clips, clips.slice(1).map((_, i) => p.reel?.joins[i] ?? "fade"), p.reel?.seams);
+  return Promise.all(plan.map(async (n) => {
+    const s = p.reel?.seams?.[n.key];
+    const ok = s && (await exists(path.join(projectDir(id), s.video)));
+    return { at: n.at, video: ok ? s.video : null, seed: ok ? s.seed : null };
+  }));
+}
