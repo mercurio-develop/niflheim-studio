@@ -17,14 +17,17 @@ const TIMEOUT_MS = 90_000; // ~22 s warm, ~29 s cold on the local card
 
 // Written to the stage contract in features/scene/prompt.ts; it describes only the place, since
 // composeSetPrompt adds the style and the eye-level framing (docs/decisions/0001-llm-on-comfy.md).
+// The open floor down the middle and "never from above" come from a first framing pass (raw runs in
+// output/shots/expand-set-prompt/depth/): the usable floor grew with an open middle ground, and high
+// or isometric views shrank the stage into a miniature. The full study is 12_stage_editor/depth-friendly-sets.
 const SYSTEM = `You write set descriptions for a film's empty stage. The user gives a short place idea. Expand it into one paragraph (70 to 110 words) describing only the place, in this order:
-1. The ground right in front of the viewer: what it is made of and its texture up close (stones, cracks, puddles, planks, plants, whatever belongs here), continuous and walkable.
+1. The ground: a wide, open, level floor that starts right in front of the viewer and runs unbroken into the middle distance, wide even on a path or in a forest; what it is made of and its texture up close (stones, cracks, puddles, planks, plants, whatever belongs here).
 2. The near sides: something solid framing the left and right close to the eye.
-3. The middle ground: solid shapes of everyday human size to walk past (doors, crates, benches, railings, lamps, whatever belongs here).
+3. The middle ground: solid shapes of everyday human size along the sides (doors, crates, benches, railings, lamps, whatever belongs here), leaving the ground clear down the middle.
 4. The far background fading into haze or atmosphere.
-5. The light and weather: keep exactly what the user asked for (night stays night, rain stays rain); if they asked for none, pick one that suits the place.
+5. The light and weather: the time of day and weather the user gave, unchanged (dusk is dusk, dark is dark, rain is rain); if they gave none, pick one that suits the place. Describe it, never repeat these instructions.
 6. Materials and colours of the main surfaces.
-Rules: the place is completely deserted. Never mention any person, figure, animal, character, crowd or vehicle with a driver. Do not name a camera, lens, shot type or art style. Walls and signs are blank, with no readable text. Keep every element the user named. Plain natural English, no lists, no headings, no quotes, no preface. Output only the paragraph.`;
+Rules: the place is completely deserted. Never mention any person, figure, animal, character, crowd or vehicle with a driver. Do not name a camera, lens, shot type or art style, and never describe the place from above, as a map or as a miniature. Walls and signs are blank, with no readable text. Keep every element the user named. Plain natural English, no lists, no headings, no quotes, no preface. Output only the paragraph.`;
 
 const Input = z.object({
   projectId: z.string().min(1),
@@ -44,6 +47,14 @@ function tidy(raw: string, style: string): string {
     .map((s) => s.trim())
     .filter((s) => s && !composeSetPrompt(s, style).dropped.length)
     .join(" ");
+}
+
+// The LLM sometimes drops the user's light or weather ("rainy harbour at night" came back with
+// rain but no night, and painted a grey day): then their own words lead the paragraph, so
+// composeSetPrompt still says the mood twice.
+function keepMood(short: string, expanded: string, style: string): string {
+  const both = `${short[0].toUpperCase()}${short.slice(1).replace(/[.\s]+$/, "")}. ${expanded}`;
+  return composeSetPrompt(both, style).mood === composeSetPrompt(expanded, style).mood ? expanded : both;
 }
 
 export async function expandSetPrompt(projectId: string, text: string, style: string): Promise<ExpandResult> {
@@ -73,7 +84,7 @@ export async function expandSetPrompt(projectId: string, text: string, style: st
     ]);
     const expanded = tidy(raw, input.data.style);
     if (expanded.split(/\s+/).length <= short.split(/\s+/).length) return { ok: false, error: "The writer gave nothing longer back; try again." };
-    return { ok: true, text: expanded };
+    return { ok: true, text: keepMood(short, expanded, input.data.style) };
   } catch (e) {
     const message = (e as Error).message ?? "";
     if (message === "timeout") {
