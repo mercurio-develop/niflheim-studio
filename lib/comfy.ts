@@ -26,7 +26,9 @@ function auth(): Record<string, string> {
 }
 
 export type RunSpec = {
-  workflow: string; // file name in workflows/, e.g. "01_concept.api.json"
+  workflow: string; // file name in workflows/, e.g. "01_concept.api.json" (or the name of `graph`)
+  graph?: Graph; // a graph built in code (lib/llm-workflow.ts), used instead of the file
+  peakGb?: number; // VRAM peak for a graph lib/vram.ts does not list
   set?: [node: string, field: string, value: unknown][];
   images?: [node: string, filePath: string][]; // LoadImage nodes
   videos?: [node: string, filePath: string][]; // LoadVideo nodes (input "file")
@@ -42,7 +44,7 @@ export type RunSpec = {
 // for a ComfyUI that is down or answers oddly (submit then says what is down).
 const GB = 1024 ** 3;
 const MODEL_FILE = /\.(safetensors|ckpt|pt|pth|gguf|sft)$/i;
-type Graph = Record<string, { class_type: string; inputs: Record<string, unknown> }>;
+export type Graph = Record<string, { class_type: string; inputs: Record<string, unknown> }>;
 
 async function localJson(route: string): Promise<any | null> {
   try {
@@ -169,12 +171,12 @@ export async function checkVram(workflow: string, graph?: Graph, peakGb: number 
 
 export async function runWorkflow(spec: RunSpec): Promise<string[]> {
   const c = comfy();
-  const graph = JSON.parse(await readFile(path.join(/* turbopackIgnore: true */ WORKFLOWS, spec.workflow), "utf8"));
+  const graph: Graph = spec.graph ? structuredClone(spec.graph) : JSON.parse(await readFile(path.join(/* turbopackIgnore: true */ WORKFLOWS, spec.workflow), "utf8"));
   spec.edit?.(graph);
   const checked: Graph = structuredClone(graph);
   for (const [node, field, value] of spec.set ?? []) if (checked[node]) checked[node].inputs[field] = value;
   await freeOnFamilyChange(spec.workflow, checked); // before the VRAM check, so the last family's weights don't count as used
-  await checkVram(spec.workflow, checked);
+  await checkVram(spec.workflow, checked, spec.peakGb);
   for (const [id, node] of Object.entries(checked)) {
     if (graph[id]) graph[id].inputs = { ...graph[id].inputs, ...node.inputs };
   }
@@ -221,6 +223,13 @@ async function fromHistory(jobId: string, spec: RunSpec): Promise<string[]> {
     files.push(file);
   }
   return files;
+}
+
+// A graph whose output node saves text (SaveText, .txt): the text it wrote, trimmed.
+export async function runText(spec: Omit<RunSpec, "ext">): Promise<string> {
+  const [file] = await runWorkflow({ ...spec, ext: "txt" });
+  if (!file) throw new Error("ComfyUI returned no text.");
+  return (await readFile(file, "utf8")).trim();
 }
 
 export async function cancelComfyJob(comfyJobId: string) {
