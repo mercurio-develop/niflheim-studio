@@ -23,6 +23,7 @@ import { changes } from "../setup";
 import { lockTakeCamera, unlockCamera } from "../actions/camera-lock";
 import { PickThumb, ShotFrameContext } from "./shot-camera";
 import { SentLine } from "./sent-line";
+import { MakeAll } from "@/features/reel/components/make-all";
 
 // Actions that only use what is in the keyframes: a prop the keys do not show makes LTX conjure it
 // mid-take (04_shot ACCEPT proof 6). Props go into the keyframes through the In the frame note.
@@ -233,6 +234,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
           <h1 className="text-2xl font-semibold tracking-tight">Say what happens</h1>
         </div>
         <ShotTabs projectId={props.projectId} shots={props.shots} locked={running} hasTake={takes.length > 0} empty={props.shots.length === 1 && !props.shot?.action && !takes.length && !props.shot?.line} version={`${props.move}|${inShot.filter((x) => x.on).map((x) => x.id)}|${says.who}`} />
+        <MakeAll projectId={props.projectId} busy={running || props.keysRunning} />
         <ShotRow projectId={props.projectId} move={props.move} seconds={props.seconds} locked={locked || running} cast={inShot} subject={subject} onCast={setInShotAction} beats={beats} onBeat={(id, v) => setBeats((b) => ({ ...b, [id]: v }))} advanced={advanced} onAdvanced={setAdvanced} says={says} onSays={setSays} />
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_16rem]">
         <fieldset disabled={locked} className="contents" title={locked ? "The frames are being painted from these settings" : undefined}>

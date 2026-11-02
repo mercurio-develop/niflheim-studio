@@ -32,7 +32,7 @@ const joinBeats = (b: { start: string; then?: string; end?: string }) => [b.star
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 // Wait for a job to leave "running"; throws its error when it fails.
-async function wait(id: string, key: "keyframes" | "shot" | "reel") {
+export async function wait(id: string, key: "keyframes" | "shot" | "reel") {
   await sleep(1500);
   for (;;) {
     const j = await jobState(id, key);
