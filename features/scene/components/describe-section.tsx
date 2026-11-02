@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
-import { ArrowRight, Brush, ImageUp, TriangleAlert } from "lucide-react";
+import { ArrowRight, Brush, ImageUp, Sparkles, TriangleAlert, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { FadeImage } from "@/components/fade-image";
@@ -11,6 +11,7 @@ import { Section, SectionFire } from "@/components/section";
 import type { Job, SetData } from "@/lib/store";
 import { STYLES } from "@/lib/styles";
 import { cn } from "@/lib/utils";
+import { expandSetPrompt } from "../actions/expand";
 import { paintSet, pickSet, uploadSet } from "../actions/scene";
 import { composeSetPrompt } from "../prompt";
 import { SCENE_TEMPLATES } from "../templates";
@@ -36,6 +37,20 @@ export function DescribeSection(props: { projectId: string; set: SetData | null;
   const run = (fn: () => Promise<unknown>) => {
     setError(null);
     start(() => fn().then(() => {}, (e: Error) => setError(e.message)));
+  };
+  // Expand: an LLM writes the short idea out as a full place (../actions/expand.ts); the short text
+  // is kept so Undo can put it back. A failure leaves the box as it was, with a short message.
+  const [expanding, setExpanding] = useState(false);
+  const [short, setShort] = useState<string | null>(null);
+  const expand = async () => {
+    const text = prompt;
+    setError(null);
+    setExpanding(true);
+    const r = await expandSetPrompt(props.projectId, text, style).catch(() => ({ ok: false as const, error: "Could not expand the place. Try again." }));
+    setExpanding(false);
+    if (!r.ok) return setError(r.error);
+    setShort(text);
+    setPrompt(r.text);
   };
   const painting = running && !!props.job?.detail?.startsWith("Painting");
   const options = s?.options ?? [];
@@ -85,13 +100,43 @@ export function DescribeSection(props: { projectId: string; set: SetData | null;
           id="set-prompt"
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
-          rows={3}
+          rows={short !== null ? 6 : 3}
+          disabled={expanding}
+          aria-busy={expanding}
           placeholder="The place, near to far: what is on the ground in front, what stands along the sides, what fades away in the distance. Light and weather too."
           className="resize-none text-base"
           onKeyDown={(e) => {
             if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) e.currentTarget.form?.requestSubmit();
           }}
         />
+        {(prompt.trim().length >= 3 || short !== null) && (
+          <div className="-mt-1 flex flex-wrap items-center gap-2">
+            {prompt.trim().length >= 3 && (
+              <Button type="button" variant="outline" size="sm" disabled={busy || expanding} onClick={expand}>
+                {expanding ? <LoadingDots /> : <Sparkles data-icon="inline-start" />}
+                {expanding ? "Expanding" : "Expand"}
+              </Button>
+            )}
+            {short !== null && !expanding && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={busy}
+                onClick={() => {
+                  setPrompt(short);
+                  setShort(null);
+                }}
+              >
+                <Undo2 data-icon="inline-start" />
+                Undo
+              </Button>
+            )}
+            <span className="text-xs text-muted-foreground">
+              {expanding ? "Writing the place out: ground, depth, light, weather (~10-30 s)" : short !== null ? "Expanded: edit it freely, or undo to your short text" : "Write the place out in full: ground, depth, light, weather"}
+            </span>
+          </div>
+        )}
         <div className="-mt-1 flex flex-wrap items-center gap-1.5">
           <span className="text-xs text-muted-foreground">Try a place</span>
           {SCENE_TEMPLATES.map((t) => (
@@ -103,6 +148,7 @@ export function DescribeSection(props: { projectId: string; set: SetData | null;
               onClick={() => {
                 setPrompt(t.prompt);
                 setStyle(t.style);
+                setShort(null);
               }}
             >
               {t.label}
@@ -175,7 +221,7 @@ export function DescribeSection(props: { projectId: string; set: SetData | null;
         )}
 
         <SectionFire hint={`~${10 + count * 5} s for ${count} options · pick one to build its stage · earlier paintings are kept`}>
-          <Button type="submit" size="lg" disabled={busy || prompt.trim().length < 3}>
+          <Button type="submit" size="lg" disabled={busy || expanding || prompt.trim().length < 3}>
             {pending && !running ? <LoadingDots /> : null}
             Paint the set
             <ArrowRight data-icon="inline-end" />
