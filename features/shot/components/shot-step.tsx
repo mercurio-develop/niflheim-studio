@@ -1,6 +1,5 @@
 "use client";
 
-import { SectionNav } from "@/components/section-nav";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { Clapperboard, Dices, Download, Link2, Lock, LockOpen, Plus, Trash2, X } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -10,14 +9,14 @@ import { Section } from "@/components/section";
 import { FogLoader } from "@/features/wizard/components/fog-loader";
 import { JobPoller } from "@/features/wizard/components/job-poller";
 import { RecordLine } from "@/features/wizard/components/job-status";
-import type { Job, Keyframes, Shot, ShotKind, StageOff, Take, TakeGuide, TakeSetup } from "@/lib/store";
+import type { Job, Join, Keyframes, Shot, ShotKind, StageOff, Take, TakeGuide, TakeSetup } from "@/lib/store";
 import { goodTake } from "@/lib/score";
 import { addExpression, cancelShot, chainSegments, deleteTake, oneShot as oneShotAction, removeExpression, saveBeats, saveLine, inShotNames, setInShot, setShotKind } from "../actions/shot";
 import { clayFrameMax } from "../state";
 import { shotCapturer } from "./shot-keyframes";
 import { drawShotSheet, paintedFaces } from "../actions/sheet";
 import { chip } from "@/features/scene/components/chip";
-import { ShotTabs, type ShotTab } from "./shot-tabs";
+import { ShotList, type ShotListRow } from "./shot-list";
 import { ShotRow, type Says } from "./shot-row";
 import { changes } from "../setup";
 import { lockTakeCamera, unlockCamera } from "../actions/camera-lock";
@@ -51,7 +50,7 @@ const EXPRESSIONS = ["calm", "smiling", "curious", "worried", "frightened", "ang
 
 // Step 03: set the shot's camera and walk (decision 0011), make the keyframes, say what the character does; LTX-2.5 shoots the shot's camera move, guided by its
 // keyframes. Each take is kept; pick the one the sequence uses, or download it.
-export function ShotStep(props: { projectId: string; keyframes: Keyframes | null; ready: boolean; seconds: number; shot: Shot | null; job?: Job; keysRunning: boolean; cameraPanel: React.ReactNode; keyPanel: React.ReactNode; shots: ShotTab[]; suggested: ShotKind; sheet: string | null; choices: SheetChoices; faceRef: string | null; move: string; inShot: { id: string; name: string; on: boolean }[]; subject: string | null; expressions: string[] }) {
+export function ShotStep(props: { projectId: string; keyframes: Keyframes | null; ready: boolean; seconds: number; shot: Shot | null; job?: Job; keysRunning: boolean; cameraPanel: React.ReactNode; keyPanel: React.ReactNode; shots: ShotListRow[]; joins: Join[]; status: React.ReactNode; suggested: ShotKind; sheet: string | null; choices: SheetChoices; faceRef: string | null; move: string; inShot: { id: string; name: string; on: boolean }[]; subject: string | null; expressions: string[] }) {
   const [beats, setBeats] = useState<{ start: string; then: string; end: string }>({ start: props.shot?.beats?.start ?? props.shot?.action ?? "", then: props.shot?.beats?.then ?? "", end: props.shot?.beats?.end ?? "" });
   // The shot's one Advanced fold: closed, a shot shows one line and the plain controls; open, the three
   // beats, the camera's More, Fly, moments, Shoot the pair, the chain, the sheet by hand, the prompt,
@@ -230,17 +229,18 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
   return (
     <>
       <JobPoller running={running || props.keysRunning} />
-      <div className="grid gap-8 lg:grid-cols-[auto_minmax(0,1fr)]">
-        <SectionNav items={[{ id: "camera", n: "1", title: "Camera", tone: "bg-tone-pink" }, { id: "action", n: "2", title: "What happens", tone: "bg-tone-yellow" }, { id: "keyframes", n: "3", title: "Frames", tone: "bg-tone-lilac" }, { id: "takes", n: "4", title: "Takes", tone: "bg-tone-cyan" }]} />
-        <div className="flex min-w-0 flex-col gap-10">
+      <div className="grid flex-1 items-start gap-6 px-4 py-6 lg:grid-cols-[17rem_minmax(0,1fr)_20rem]">
+        <aside aria-label="Shots" className="nifl-enter flex min-w-0 flex-col gap-3 lg:sticky lg:top-4">
+          <span className="font-mono text-xs text-muted-foreground">Shots · {props.shots.length}</span>
+          <ShotList projectId={props.projectId} shots={props.shots} joins={props.joins} locked={running} hasTake={takes.length > 0} empty={props.shots.length === 1 && !props.shot?.action && !takes.length && !props.shot?.line} version={`${props.move}|${inShot.filter((x) => x.on).map((x) => x.id)}|${says.who}`} />
+          <MakeAll projectId={props.projectId} busy={running || props.keysRunning} />
+        </aside>
+        <div className="flex min-w-0 flex-col gap-6">
         <div className="nifl-enter flex flex-col gap-1">
-          <span className="font-mono text-xs text-muted-foreground">03 · Shots</span>
-          <h1 className="text-2xl font-semibold tracking-tight">Say what happens</h1>
+          <span className="font-mono text-xs text-muted-foreground">Shot {shotNo} of {props.shots.length}</span>
+          <h1 className="text-2xl font-semibold tracking-tight">{props.shots.find((s) => s.active)?.name ?? "Say what happens"}</h1>
         </div>
-        <ShotTabs projectId={props.projectId} shots={props.shots} locked={running} hasTake={takes.length > 0} empty={props.shots.length === 1 && !props.shot?.action && !takes.length && !props.shot?.line} version={`${props.move}|${inShot.filter((x) => x.on).map((x) => x.id)}|${says.who}`} />
-        <MakeAll projectId={props.projectId} busy={running || props.keysRunning} />
         <ShotRow projectId={props.projectId} move={props.move} seconds={props.seconds} locked={locked || running} cast={inShot} subject={subject} onCast={setInShotAction} beats={beats} onBeat={(id, v) => setBeats((b) => ({ ...b, [id]: v }))} advanced={advanced} onAdvanced={setAdvanced} says={says} onSays={setSays} />
-        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_16rem]">
         <div className="flex min-w-0 flex-col gap-4">
           <fieldset disabled={locked} className="contents" title={locked ? "The frames are being painted from these settings" : undefined}>
             <ShotFrameContext.Provider value={frameValue}>{props.cameraPanel}</ShotFrameContext.Provider>
@@ -250,26 +250,6 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
             {character && !fromKey && <p className="text-xs text-muted-foreground">Not needed: the character&apos;s sheet guides this shot. Tick “Start from the first frame” in Advanced to use key 1.</p>}
             <ShotFrameContext.Provider value={frameValue}>{props.keyPanel}</ShotFrameContext.Provider>
           </div>
-        </div>
-        <aside aria-label="The latest take" className="flex min-w-0 flex-col gap-2 rounded-lg border p-2">
-          <span className="text-xs text-muted-foreground">Latest take</span>
-          {running && props.job ? (
-            <div className="relative aspect-[768/448] overflow-hidden rounded-md border">
-              <FogLoader className="absolute inset-0" message={props.job.detail ?? "Shooting the take"} startedAt={props.job.startedAt} expected={expected * count} onCancel={() => cancelShot(props.projectId)} />
-            </div>
-          ) : last ? (
-            <>
-              <video key={last.video} src={file(last.video)} controls loop playsInline preload="metadata" className="aspect-[768/448] w-full rounded-md bg-black" />
-              <span className="text-xs text-muted-foreground">
-                <span className="font-mono text-foreground">Take {takes.length}</span>
-                {last.score && ` · ${goodTake(last.score, last.frames) ? "steady" : `something appears out of nowhere in ${last.score.popins} of ${last.frames} frames`}`}
-              </span>
-            </>
-          ) : (
-            <p className="text-xs text-muted-foreground">No takes yet. Shoot on the picture.</p>
-          )}
-          {error && <p className="text-xs text-destructive">{error}</p>}
-        </aside>
         </div>
 
         <Section id="action" n="2" tone="bg-tone-yellow" title="What happens" line="Who is in the shot and what they do are said on the shot row above, by name, in one line with a verb (Advanced splits it in three beats). The frames are painted with it (Shot paints them again after a change), so the take does what they show; a thing not in the scene (a lantern, a sword) appears out of nowhere."
@@ -298,6 +278,28 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
           </form>
         </Section>
 
+        </div>
+
+        <aside aria-label="Takes" className="flex min-w-0 flex-col gap-4">
+        <div aria-label="The latest take" className="flex min-w-0 flex-col gap-2 rounded-lg border p-2">
+          <span className="text-xs text-muted-foreground">Latest take</span>
+          {running && props.job ? (
+            <div className="relative aspect-[768/448] overflow-hidden rounded-md border">
+              <FogLoader className="absolute inset-0" message={props.job.detail ?? "Shooting the take"} startedAt={props.job.startedAt} expected={expected * count} onCancel={() => cancelShot(props.projectId)} />
+            </div>
+          ) : last ? (
+            <>
+              <video key={last.video} src={file(last.video)} controls loop playsInline preload="metadata" className="aspect-[768/448] w-full rounded-md bg-black" />
+              <span className="text-xs text-muted-foreground">
+                <span className="font-mono text-foreground">Take {takes.length}</span>
+                {last.score && ` · ${goodTake(last.score, last.frames) ? "steady" : `something appears out of nowhere in ${last.score.popins} of ${last.frames} frames`}`}
+              </span>
+            </>
+          ) : (
+            <p className="text-xs text-muted-foreground">No takes yet. Shoot on the picture.</p>
+          )}
+          {error && <p className="text-xs text-destructive">{error}</p>}
+        </div>
         <Section id="takes" n="4" tone="bg-tone-cyan" title="Takes" line="Each take is a new video of this shot, so takes differ; every one is kept, checked for things that appear out of nowhere, and yours to download for your editor. Change something above and shoot again: each take says what changed."
           summary={takes.length ? `${takes.length} take${takes.length === 1 ? "" : "s"}` : "No takes yet"}
           actions={
@@ -315,8 +317,8 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
             <p className="text-xs text-muted-foreground">{KINDS.find((x) => x.id === kind)!.line}</p>
             {character &&
               (props.sheet ? (
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
-                  <FadeImage src={file(own?.drawn ?? props.sheet)} alt={own ? "This shot's sheet" : "The character's sheet"} className="aspect-[768/448] w-full max-w-64 shrink-0 rounded border bg-black object-contain" />
+                <div className="flex flex-col gap-2">
+                  <FadeImage src={file(own?.drawn ?? props.sheet)} alt={own ? "This shot's sheet" : "The character's sheet"} className="aspect-[768/448] w-full shrink-0 rounded border bg-black object-contain" />
                   <div className="flex min-w-0 flex-col gap-1.5">
                     <RecordLine projectId={props.projectId} again={`${props.job?.status}${own?.drawn}${props.sheet}`} />
                     <span className="text-xs text-muted-foreground">{own ? "This shot's sheet, drawn by the last take from its pose, face and @handles" : "The next take draws this shot's sheet from its pose, face and @handles"}</span>
@@ -512,8 +514,9 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
           {props.job?.status === "error" && <p className="text-sm text-destructive">The take failed: {props.job.error}</p>}
           {props.job?.status === "cancelled" && <p className="text-sm text-muted-foreground">Take cancelled; the takes already made are kept.</p>}
         </Section>
-        </div>
+        </aside>
       </div>
+      {props.status}
     </>
   );
 }
