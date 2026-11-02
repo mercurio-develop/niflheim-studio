@@ -103,20 +103,35 @@ async function freeOnFamilyChange(workflow: string, graph: Graph): Promise<void>
   }
 }
 
+// The last job the guard refused, for the Comfy status badge. On globalThis so the job runner and
+// the page see the same one; cleared when the next job passes the guard.
+export type VramRefusal = { workflow: string; peakGb: number; freeGb: number | null; missing: string[]; at: number };
+const refusals = globalThis as { __niflVramRefusal?: VramRefusal | null };
+export function lastVramRefusal(): VramRefusal | null {
+  return refusals.__niflVramRefusal ?? null;
+}
+
 /** Throws when the workflow's peak does not fit the card's free VRAM, or a model it names is not installed. Local only. */
 export async function checkVram(workflow: string, graph?: Graph, peakGb: number = vramPeak(workflow)): Promise<void> {
   if (onCloud()) return;
   const name = workflow.replace(/\.api\.json$/, "");
+  const refuse = (freeGb: number | null, missing: string[], message: string) => {
+    refusals.__niflVramRefusal = { workflow: name, peakGb, freeGb, missing, at: Date.now() };
+    return new Error(message);
+  };
   const gone = graph ? await missingModels(graph) : [];
-  if (gone.length) throw new Error(`${name} needs ${gone.join(", ")}, which is not installed in the local ComfyUI. Install it, or run on Comfy Cloud.`);
+  if (gone.length) throw refuse(null, gone, `${name} needs ${gone.join(", ")}, which is not installed in the local ComfyUI. Install it, or run on Comfy Cloud.`);
   const dev = (await localJson("/system_stats"))?.devices?.find((d: { type?: string }) => d.type === "cuda") ?? null;
   if (!dev) return;
   const freeGb = ((dev.vram_free ?? 0) + (dev.torch_vram_free ?? 0)) / GB;
   if (peakGb > freeGb) {
-    throw new Error(
+    throw refuse(
+      freeGb,
+      [],
       `${name} needs about ${peakGb.toFixed(1)} GB of VRAM but only ${freeGb.toFixed(1)} GB is free (card ${(dev.vram_total / GB).toFixed(1)} GB). Not queued: close what is using the card, or free ComfyUI models, then try again.`,
     );
   }
+  refusals.__niflVramRefusal = null;
 }
 
 export async function runWorkflow(spec: RunSpec): Promise<string[]> {
