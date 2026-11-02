@@ -148,11 +148,15 @@ export type TakeSetup = { in: string[]; subject?: string; expression?: string; b
 export type ShotKind = "camera" | "character";
 // sheet: the shot's own reference sheet for Character takes: the character's, with a painted
 // expression in the front close-up's place, a pose's views, and up to two props (scene assets).
+// A Character take draws it itself when the shot's pose, expression or @handles differ from it.
 export type ShotSheet = { expression?: string; pose?: string; props: string[]; drawn: string; rows: SheetRow[] };
+// keyFace: Key 1 as its face was last matched to a painted expression (an expr- cell id), so a
+// take patches it only once per key and expression.
+export type KeyFace = { key: string; expression: string };
 // pickedBy: One Shoot picked the steadiest take (auto), or you did.
 // off: who and what on the stage is left out of this shot ("main": the main character); subject:
 // the placed asset the shot is about while the main character is out.
-export type Shot = { action: string; beats?: { start: string; then?: string; end?: string }; negative: string; takes: Take[]; picked?: number; pickedBy?: "auto" | "you"; off?: string[]; subject?: string; kind?: ShotKind; expression?: string; sheet?: ShotSheet; lockedCamera?: LockedCamera };
+export type Shot = { action: string; beats?: { start: string; then?: string; end?: string }; negative: string; takes: Take[]; picked?: number; pickedBy?: "auto" | "you"; off?: string[]; subject?: string; kind?: ShotKind; expression?: string; sheet?: ShotSheet; keyFace?: KeyFace; lockedCamera?: LockedCamera };
 // lockedCamera: the camera line of a take that worked, kept for the shot's next takes (only the action
 // changes). sentence: the camera words from that take's prompt; move: its setup move; take: its index.
 export type LockedCamera = { sentence: string; move: string; take: number };

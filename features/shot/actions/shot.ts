@@ -6,7 +6,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { focusPhrase, frameCount, keyFrames, momentsOf, poses, sees } from "@/lib/camera";
+import { focusPhrase, frameCount, keyFrames, momentsOf, placeAt, poses, sees } from "@/lib/camera";
 import { characterImage, currentFill, sceneKey } from "@/lib/progress";
 import { runWorkflow } from "@/lib/comfy";
 import { cancelJob, startJob } from "@/lib/jobs";
@@ -15,7 +15,9 @@ import { allShots, getProject, projectDir, updateProject, type Project, type Tak
 import { styleById } from "@/lib/styles";
 import { DEFAULT_NEGATIVE, END_NEW_POSE_STRENGTH, END_STRENGTH, middleImageNode, shapeShot } from "../graph";
 import { asShot, beatsStale, keysProblem, subjectOf, suggestedKind } from "../state";
-import { addHandleImages, addIngredients, HANDLE_NODE, resolveHandles, firstKeyOnly, namedCaptions, sheetOnly, SHEET_FRAMES, SHEET_NODE, sheetPrompt, whoOf, withSheet } from "../ingredients";
+import { addHandleImages, addIngredients, HANDLE_NODE, resolveHandles, firstKeyOnly, namedCaptions, sheetOnly, SHEET_FRAMES, SHEET_NODE, sheetPrompt, slug, whoOf, withSheet } from "../ingredients";
+import { expressionCell, faceFixable, matchFace } from "../face";
+import { renderSheet } from "@/features/turnaround/sheet";
 import { PYTHON } from "@/lib/python";
 import { repaintKeys, saveKeys } from "./keyframes";
 import { saveClay } from "./layout";
@@ -184,6 +186,58 @@ function sheetFor(p: Project, video: string, expression?: string) {
   return { file: own?.drawn ?? sheet.drawn, prompt: withSheet(sheetPrompt(own?.rows ?? sheet.rows, who, props, p.set?.prompt, items), said) };
 }
 
+// The shot's own sheet, drawn when it is not the one a Character take wants: the pose Key 1 wears
+// on the stage, the painted expression the shot chose, and up to two @handled assets as props
+// (actions/sheet.ts draws the same by hand). With none of them the character's own sheet does.
+const ANGLES = ["front", "threequarter", "side"] as const;
+async function ownSheet(id: string, p: Project, beats: Beats) {
+  const s = subjectOf(p);
+  const cid = s ? (s.kind === "character" && s.cid) || null : "c1";
+  const v = asShot(p);
+  if (!cid || !v.sheet?.drawn || !p.camera) return;
+  const face = expressionCell(v);
+  const poseId = placeAt(p.camera, s?.id ?? "main", { at: [0, 0, 0], turn: 0 }, 0).pose;
+  const pose = v.poses?.find((x) => x.id === poseId);
+  const handles = new Set([beats.start, beats.then, beats.end].flatMap((b) => [...(b ?? "").matchAll(/@([\w-]+)/g)].map((m) => slug(m[1]))));
+  const props = (p.sceneAssets ?? []).filter((a) => a.id !== s?.id && handles.has(slug(a.name)) && (a.kind === "character" ? a.cutouts : a.views)).slice(0, 2);
+  const choice = { expression: face?.id, pose: pose?.id, props: props.map((a) => a.id) };
+  const own = p.shot?.sheet;
+  const same = (x?: { expression?: string; pose?: string; props: string[] }) => !!x && x.expression === choice.expression && x.pose === choice.pose && [...x.props].sort().join() === [...choice.props].sort().join();
+  if (!choice.expression && !choice.pose && !choice.props.length) {
+    if (own) await updateProject(id, (q) => void (q.shot && delete q.shot.sheet));
+    return;
+  }
+  if (own && same(own)) return;
+  const r = await renderSheet(id, cid, {
+    face: face?.image,
+    views: pose ? (["front", "threequarter", "side", "back"] as const).map((x) => pose.views[x]) : undefined,
+    props: props.map((a) => {
+      const views = (a.kind === "character" ? a.cutouts : a.views)!;
+      return ANGLES.map((x) => views[x]).filter(Boolean) as string[];
+    }),
+    out: `shot/sheet/${Date.now().toString(36)}.png`,
+  });
+  if (r) await updateProject(id, (q) => void (q.shot = { action: "", negative: DEFAULT_NEGATIVE, takes: [], ...q.shot, sheet: { ...choice, ...r } }));
+}
+
+// Key 1's face matched to the shot's painted expression (03_key_face), once per key and expression.
+async function keyFace(id: string, p: Project, ctx: { track: (jobId: string) => unknown; alive: () => Promise<boolean>; progress: (d: string) => Promise<unknown> }) {
+  const v = asShot(p);
+  const face = expressionCell(v);
+  const key = p.keyframes?.keys[0];
+  if (!face?.image || !key || !faceFixable(v)) return;
+  if (p.shot?.keyFace?.key === key && p.shot.keyFace.expression === face.id) return;
+  await ctx.progress(`Matching Key 1's face to ${face.label}`);
+  const out = await matchFace(abs(id, key), abs(id, face.image), path.join(path.dirname(abs(id, key)), `face-${Date.now().toString(36)}`), ctx.track, face.label);
+  if (!out || !(await ctx.alive())) return;
+  const file = path.relative(projectDir(id), out);
+  await updateProject(id, (q) => {
+    if (q.keyframes?.keys[0] !== key || !q.shot) return;
+    q.keyframes.keys[0] = file;
+    q.shot.keyFace = { key: file, expression: face.id };
+  });
+}
+
 // The Generated video line a Character take will send for these beats and expression.
 export async function videoLine(id: string, rawBeats: unknown, rawExpression?: unknown) {
   const beats = BeatSet.parse(rawBeats);
@@ -207,7 +261,8 @@ export async function oneShoot(id: string, form: FormData, raw: unknown) {
   if (!p) throw new Error("Project not found.");
   if (!p.camera) throw new Error("Choose a camera move first.");
   if (p.jobs.shot?.status === "running") throw new Error("A take is still being shot; wait for it or cancel it first.");
-  await updateProject(id, (q) => void (q.shot = { negative: DEFAULT_NEGATIVE, takes: [], ...q.shot, beats: input.beats, action: input.action }));
+  // The expression first, so the keys painted for this shoot match their faces to it (face.ts).
+  await updateProject(id, (q) => void (q.shot = { negative: DEFAULT_NEGATIVE, takes: [], ...q.shot, beats: input.beats, action: input.action, expression: input.expression }));
   if (form.has("key0")) await saveKeys(id, form, p.keyframes?.note ?? "", true);
   // A character take is guided by the sheet and Key 1: no clay clip is joined for it.
   if (form.has("f0") && (p.shot?.kind ?? suggestedKind(p)) === "camera") await saveClay(id, form);
@@ -245,6 +300,14 @@ async function shoot(id: string, input: ReturnType<typeof Input.parse>, wait: bo
   await updateProject(id, (q) => void (q.shot = { takes: [], ...q.shot, action, beats: rawBeats, negative, expression }));
   await startJob(id, "shot", async (ctx) => {
   if (wait && !(await settled(id, ctx))) return;
+  // A Character take draws its own sheet and matches Key 1's face to the chosen expression first.
+  const before = await getProject(id);
+  if (before?.camera && (before.shot?.kind ?? suggestedKind(before)) === "character") {
+    await ctx.progress("Drawing the shot's sheet");
+    await ownSheet(id, before, rawBeats);
+    if (fromKey && !keysProblem(before)) await keyFace(id, before, ctx);
+    if (!(await ctx.alive())) return;
+  }
   const p = await getProject(id);
   if (!p?.camera) throw new Error("Choose a camera move first.");
   const k = p.keyframes;
