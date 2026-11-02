@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { allShots, getProject, updateProject, type AutopilotStep } from "@/lib/store";
+import { allShots, getProject, updateProject, type AutopilotStep, type Project } from "@/lib/store";
+import { suggestedKind } from "@/features/shot/state";
 import { seedShot } from "@/features/shot/actions/continuity";
 import { bestTake } from "../best";
 
@@ -36,6 +37,25 @@ export async function startAutopilot(id: string) {
     q.autopilot = { ...a!, steps, state: "running", at: new Date().toISOString() };
   });
   done(id);
+}
+
+// Make all shots, on Film: the plan is every shot with what it says happens and 2 takes each,
+// the reel's own joins kept; then the same steps as Make the reel. Returns what the page drives.
+export async function makeAllShots(id: string) {
+  const p = await getProject(id);
+  if (!p) throw new Error("Project not found.");
+  const shots = allShots(p);
+  const plan = shots.map((s) => ({ shot: s.id, include: true, action: s.shot?.action ?? "", takes: 2 }));
+  await savePlan(id, { plan, join: p.autopilot?.join ?? "fade" });
+  await startAutopilot(id);
+  revalidatePath(`/p/${id}/shot`);
+  const q = (await getProject(id))!;
+  return {
+    steps: q.autopilot!.steps,
+    shots: shots.map((s) => ({ id: s.id, name: s.name, kind: s.shot?.kind ?? suggestedKind({ ...p, ...s } as Project), beats: s.shot?.beats ?? { start: s.shot?.action ?? "" }, expression: s.shot?.expression })),
+    order: shots.map((s) => s.id),
+    joins: shots.slice(1).map((_, i) => p.reel?.joins[i] ?? "fade"),
+  };
 }
 
 const Mark = z.object({ step: z.number().int().min(0), status: z.enum(["todo", "running", "done", "error"]), error: z.string().max(500).optional() });
