@@ -152,7 +152,10 @@ export type ShotSheet = { expression?: string; pose?: string; props: string[]; d
 // pickedBy: One Shoot picked the steadiest take (auto), or you did.
 // off: who and what on the stage is left out of this shot ("main": the main character); subject:
 // the placed asset the shot is about while the main character is out.
-export type Shot = { action: string; beats?: { start: string; then?: string; end?: string }; negative: string; takes: Take[]; picked?: number; pickedBy?: "auto" | "you"; off?: string[]; subject?: string; kind?: ShotKind; expression?: string; sheet?: ShotSheet };
+export type Shot = { action: string; beats?: { start: string; then?: string; end?: string }; negative: string; takes: Take[]; picked?: number; pickedBy?: "auto" | "you"; off?: string[]; subject?: string; kind?: ShotKind; expression?: string; sheet?: ShotSheet; lockedCamera?: LockedCamera };
+// lockedCamera: the camera line of a take that worked, kept for the shot's next takes (only the action
+// changes). sentence: the camera words from that take's prompt; move: its setup move; take: its index.
+export type LockedCamera = { sentence: string; move: string; take: number };
 
 // One shot of the scene: its name, and (while not active) its move, render, keyframes and takes.
 export type ShotRef = { id: string; name: string };
@@ -352,4 +355,13 @@ export function updateProject(id: string, fn: (p: Project) => void): Promise<Pro
   });
   locks.set(id, next.catch(() => {}));
   return next;
+}
+
+// Lock the camera line of a take on the active shot; lockCamera(id, null) unlocks and clears it.
+export function lockCamera(id: string, lock: LockedCamera | null): Promise<Project> {
+  return updateProject(id, (p) => {
+    if (!p.shot) throw new Error("no shot");
+    if (lock) p.shot.lockedCamera = lock;
+    else delete p.shot.lockedCamera;
+  });
 }
