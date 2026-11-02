@@ -645,13 +645,16 @@ export async function cancel(id: string, key: string, rawTarget = "character", r
 
 // Next: this version is the character. Later steps read character.versions[current]. Returns
 // where to go: a redirect thrown from an action called by the Next bar was shown as the red text
-// "NEXT_REDIRECT" instead of navigating (05_submit Chrome test).
-export async function finishCharacter(id: string, rawCid?: unknown) {
+// "NEXT_REDIRECT" instead of navigating (05_submit Chrome test). rawName: the short name the Person
+// header proposed (proposeName), kept when c1 was never named, so takes say it, not the prompt.
+export async function finishCharacter(id: string, rawCid?: unknown, rawName?: unknown) {
   const cid = Cid.parse(rawCid) ?? "c1";
+  const proposed = rawName === undefined ? undefined : Name.safeParse(rawName).data;
   await updateProject(id, (p) => {
     const data = charOf(p, cid);
     const c = data.character;
     if (c.current === null) throw new Error("Pick a concept first.");
+    if (cid === "c1" && proposed && !p.characterName?.trim()) p.characterName = proposed;
     // A picked concept is enough: the turnaround and the sheet are made behind More, or on the way.
     c.doneAt = new Date().toISOString();
   });
@@ -692,6 +695,8 @@ export async function renameCharacter(id: string, rawCid: unknown, rawName: unkn
     }
   });
   done(id);
+  // Every take prompt says the name (castNames), so the shots read it again.
+  revalidatePath(`/p/${id}/shots`);
 }
 
 // How the character acts and sounds, in words; empty clears it. Every take's audio line reads these.
