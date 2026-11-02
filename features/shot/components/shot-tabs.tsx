@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { Check, Link2, Pencil, Plus, X } from "lucide-react";
-import { MOVES } from "@/lib/camera";
+import { MOVES, SIZES } from "@/lib/camera";
 import { cn } from "@/lib/utils";
 import { chainLinks, chainNext, deleteShot, newShot, renameShot, selectShot } from "../actions/shots";
 import { SHOT_TYPES } from "../state";
@@ -10,7 +10,7 @@ import { SHOT_TYPES } from "../state";
 export type ShotTab = { id: string; name: string; active: boolean; picked: boolean };
 
 // The scene's shots as tabs: pick one to work on (its move, keyframes and takes), add one from a
-// camera move, rename or remove one. A dot marks a shot with a picked take, ready for the reel.
+// size (presets and bare camera moves under More), rename or remove one. A dot marks a shot with a picked take, ready for the reel.
 // + Chain next adds the shot after the active one, starting on its take's last frame (B_C on A_B).
 export function ShotTabs(props: { projectId: string; shots: ShotTab[]; locked?: boolean; hasTake?: boolean }) {
   const [adding, setAdding] = useState(false);
@@ -32,6 +32,26 @@ export function ShotTabs(props: { projectId: string; shots: ShotTab[]; locked?: 
     const n = p ? p.charCodeAt(0) - 64 : 1;
     return `${String.fromCharCode(65 + n)} → ${String.fromCharCode(66 + n)}`;
   })();
+
+  const cards = (list: { id: string; label: string; line: string }[]) => (
+    <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+      {list.map((t) => (
+        <button
+          key={t.id}
+          type="button"
+          disabled={busy}
+          onClick={() => {
+            setAdding(false);
+            run(() => newShot(props.projectId, t.id));
+          }}
+          className="flex flex-col items-start rounded-md border px-2.5 py-1.5 text-left text-xs transition-colors hover:border-ring/60"
+        >
+          <span className="text-foreground">{t.label}</span>
+          <span className="text-muted-foreground">{t.line}</span>
+        </button>
+      ))}
+    </div>
+  );
 
   return (
     <div className="flex flex-col gap-2">
@@ -87,29 +107,14 @@ export function ShotTabs(props: { projectId: string; shots: ShotTab[]; locked?: 
       </div>
       {adding && (
         <div className="flex flex-col gap-2">
-          <span className="text-xs text-muted-foreground">Shot type</span>
-          <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-            {SHOT_TYPES.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  setAdding(false);
-                  run(() => newShot(props.projectId, t.id));
-                }}
-                className="flex flex-col items-start rounded-md border px-2.5 py-1.5 text-left text-xs transition-colors hover:border-ring/60"
-              >
-                <span className="text-foreground">{t.label}</span>
-                <span className="text-muted-foreground">{t.line}</span>
-              </button>
-            ))}
-          </div>
+          <span className="text-xs text-muted-foreground">Size</span>
+          {cards(SIZES)}
           <button type="button" aria-expanded={bare} onClick={() => setBare(!bare)} className="self-start text-xs text-muted-foreground hover:text-foreground">
-            {bare ? "Hide the camera moves" : "More: start from a camera move"}
+            {bare ? "Hide the presets and camera moves" : "More: start from a preset or a camera move"}
           </button>
         </div>
       )}
+      {adding && bare && cards(SHOT_TYPES)}
       {adding && bare && (
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="text-xs text-muted-foreground">Start from</span>

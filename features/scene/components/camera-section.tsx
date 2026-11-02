@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { Play, Square, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { FOCUS, FPS, FRAMINGS, MOVES, crossWalk, frameCount, type CameraMove, type Subject, type Vec } from "@/lib/camera";
+import { FOCUS, FPS, FRAMINGS, MOVES, SIZES, crossWalk, frameCount, type CameraMove, type Subject, type Vec } from "@/lib/camera";
 import { saveCamera } from "../actions/camera";
 import { chip } from "./chip";
 
@@ -37,8 +37,9 @@ export function CameraSection(props: {
   const frames = frameCount(m.seconds);
   const [error, setError] = useState<string | null>(null);
   const [, start] = useTransition();
-  // A change by hand leaves the preset; length, ease and focus keep it.
-  const set = (patch: Partial<CameraMove>) => props.onMove({ ...m, ...patch, ...(Object.keys(patch).every((k) => ["seconds", "ease", "focus"].includes(k)) ? {} : { preset: undefined }) });
+  // A change by hand leaves the preset and the size it was set from; length, ease and focus keep them.
+  const set = (patch: Partial<CameraMove>) => props.onMove({ ...m, ...patch, ...(Object.keys(patch).every((k) => ["seconds", "ease", "focus"].includes(k)) ? {} : { preset: undefined, size: undefined }) });
+  const size = SIZES.find((x) => x.id === m.size);
   const preset = props.presets?.find((x) => x.id === m.preset);
   const more = props.more;
 
@@ -61,10 +62,10 @@ export function CameraSection(props: {
                 aria-label="Shot preset"
                 value={m.preset ?? ""}
                 onChange={(e) => e.target.value && props.onPreset?.(e.target.value, m.side ?? 1)}
-                title={preset ? preset.line : "Set by hand (More). Pick a shot to start again from a preset."}
+                title={preset ? preset.line : size ? `${size.line} Pick a preset to start from one.` : "Set by hand (More). Pick a shot to start again from a preset."}
                 className="h-8 rounded-md border bg-background/80 px-2 text-xs backdrop-blur"
               >
-                {m.preset === undefined && <option value="">By hand</option>}
+                {m.preset === undefined && <option value="">{size ? size.label : "By hand"}</option>}
                 {props.presets.map((x) => (
                   <option key={x.id} value={x.id}>
                     {x.label}
