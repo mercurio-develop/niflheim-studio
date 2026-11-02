@@ -158,21 +158,38 @@ function onlyCast(p: Project, caption: string) {
 }
 // What the keys show, in order (Florence-2 captions, or the user's edits of them): the frame the take
 // starts on, passes through and ends on. Keys without a caption are skipped.
-function keysPhrase(p: Project) {
-  const c = namedCaptions(p).map((x) => x?.trim().replace(/[.\s]+$/, "")).filter((x) => x && namesSomeone(p, x) && onlyCast(p, x)) as string[];
+// A caption that names someone switched off (Florence-2 reads "a fox standing" off a key painted
+// before the fox left) is dropped as Florence said it, before namedCaptions can rename the fox.
+function keysPhrase(p: ShotView) {
+  const raw = p.keyframes?.captions ?? [];
+  const c = namedCaptions(p).map((x, i) => (namesOff(p, raw[i]) ? undefined : x?.trim().replace(/[.\s]+$/, ""))).filter((x) => x && namesSomeone(p, x) && onlyCast(p, x)) as string[];
   if (!c.length) return "";
   const lower = (x: string) => (/^(a|an|the) /i.test(x) ? x.charAt(0).toLowerCase() + x.slice(1) : x); // a name keeps its capital
   if (c.length === 1) return `At the start, ${lower(c[0])}.`;
   const middle = c.slice(1, -1).map((x) => ` Then, ${lower(x)}.`).join("");
   return `At the start, ${lower(c[0])}.${middle} By the end, ${lower(c.at(-1)!)}.`;
 }
+// The names and nouns of who the shot switched off, from the raw project (asShot forgets them);
+// one also said of who is on (two foxes, one off) is not one of them.
+function offWords(raw: Project) {
+  const noun = (prompt?: string) => shortName(prompt ?? "").split(/\s+/).at(-1);
+  const names = castNames(raw);
+  return (raw.shot?.off ?? []).flatMap((id) => {
+    if (id === "main") return [names.get("main"), raw.characterName, noun(raw.character.prompt)];
+    const a = raw.sceneAssets?.find((x) => x.id === id);
+    return [names.get(id), a?.name, noun(raw.cast?.find((m) => m.id === a?.cid)?.character.prompt ?? a?.prompt)];
+  }).map((w) => w?.trim().toLowerCase()).filter((w): w is string => !!w && w.length > 2 && w !== "character");
+}
+const word = (w: string) => new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}s?\\b`, "i");
+const namesOff = (p: ShotView, caption?: string | null) => !!caption && !!p.off?.some((w) => word(w).test(caption));
 // The project as a shot's prompts see it (asShot), with who it is about named as the roster names
 // them: the subject's (a cast member's name, an object's), else the main character's once renamed;
 // and the subject cast member's manner and voice. A line (Shot.line) is said by its speaker, who is
 // the subject of the take (with the main character out, the one the line names); their manner and
 // voice are the ones said. A speaker no longer in the shot hands the line to the subject (as the
 // shot row's Says select shows it).
-type ShotView = Project & { says?: string };
+// off: offWords, for keysPhrase.
+type ShotView = Project & { says?: string; off?: string[] };
 function shotView(raw: Project): ShotView {
   const line = raw.shot?.line;
   const on = (who: string) => (who === "main" ? mainInShot(raw) : shotAssets(raw).some((a) => a.id === who && a.at));
@@ -180,7 +197,7 @@ function shotView(raw: Project): ShotView {
   const s = subjectOf(p);
   const member = s?.kind === "character" && s.cid ? p.cast?.find((m) => m.id === s.cid) : undefined;
   const name = (s ? (member?.name ?? s.name) : p.characterName)?.trim() || undefined;
-  const view: ShotView = { ...asShot(p), characterName: name, manner: (member ?? p).manner, voice: (member ?? p).voice };
+  const view: ShotView = { ...asShot(p), characterName: name, manner: (member ?? p).manner, voice: (member ?? p).voice, off: offWords(raw).filter((w) => !word(w).test(`${name ?? ""} ${asShot(p).character.prompt ?? ""}`)) };
   const text = line?.text.trim().replace(/^["“]+|["”]+$/g, "");
   if (!line || !text) return view;
   const who = on(line.who) ? line.who : (s?.id ?? "main");
