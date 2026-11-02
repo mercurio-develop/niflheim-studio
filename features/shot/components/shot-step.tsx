@@ -322,7 +322,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
     {
       id: "guide",
       label: "Guide",
-      hint: `${KINDS.find((x) => x.id === kind)!.label}${character && !fromKey ? ", sheet only" : ""}`,
+      hint: `${KINDS.find((x) => x.id === kind)!.label}${character && !fromKey ? ", sheet only" : ""}${kindChosen ? ", by hand" : ", from the shot"}`,
       selected: kindChosen || (character && !fromKey),
       body: (
         <div className="flex flex-col gap-2 text-xs" role="group" aria-label="What guides the takes">
@@ -331,11 +331,23 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
           {KINDS.map((x) => (
             <button key={x.id} type="button" role="radio" aria-checked={kind === x.id} disabled={busy} onClick={() => run(() => setShotKind(props.projectId, x.id))} className={chip(kind === x.id)}>
               {x.label}
-              {props.suggested === x.id && !props.shot?.kind ? " · suggested" : ""}
+              {props.suggested === x.id ? " · from the shot" : ""}
             </button>
           ))}
         </div>
-        <p className="text-muted-foreground">Chosen from the shot: moving and walking shots follow the move, close-ups and acting hold the sheet. One guide per take: the two are never mixed.</p>
+        <p className="flex flex-wrap items-center gap-1.5 text-muted-foreground">
+          {kindChosen ? (
+            <>
+              Set by hand: the shot suggests {KINDS.find((x) => x.id === props.suggested)!.label}, and changing its size or line no longer moves the guide.
+              <button type="button" disabled={busy} onClick={() => run(() => setShotKind(props.projectId, props.suggested))} className={chip(false)}>
+                Follow the shot
+              </button>
+            </>
+          ) : (
+            "Following the shot: a walk through the set follows the keyframes, a spoken line or a Mid, Close-up or Over-the-shoulder size holds the sheet. Pick the other one to set it by hand."
+          )}
+        </p>
+        <p className="text-muted-foreground">One guide per take, never mixed: each take says which one it used.</p>
         {character && props.sheet && (
           <label className="flex items-center gap-2 text-muted-foreground">
             <input type="checkbox" checked={fromKey} onChange={(e) => setFromKey(e.target.checked)} className="accent-primary" />
@@ -429,7 +441,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
           <span className="font-mono text-xs text-muted-foreground">Shot {shotNo} of {props.shots.length}</span>
           <h1 className="text-2xl font-semibold tracking-tight">{props.shots.find((s) => s.active)?.name ?? "Say what happens"}</h1>
         </div>
-        <ShotRow projectId={props.projectId} move={props.move} seconds={props.seconds} sayFor={seconds} locked={locked || running} cast={inShot} subject={subject} onCast={setInShotAction} start={beats.start} onStart={(v) => setBeats((b) => ({ ...b, start: v }))} says={says} onSays={setSays} camera={camera} fileUrl={file} face={face} details={details} guide={character ? `the character's sheet${fromKey ? ", with key 1 when the face matches" : ""}` : "the keyframes"} detailsOpen={advanced} onDetailsOpen={setAdvanced} onReset={resetDetails} />
+        <ShotRow projectId={props.projectId} move={props.move} seconds={props.seconds} sayFor={seconds} locked={locked || running} cast={inShot} subject={subject} onCast={setInShotAction} start={beats.start} onStart={(v) => setBeats((b) => ({ ...b, start: v }))} says={says} onSays={setSays} camera={camera} fileUrl={file} face={face} details={details} guide={`${character ? `the character's sheet${fromKey ? ", with key 1 when the face matches" : ""}` : "the keyframes"}${kindChosen ? ", set by hand" : ""}`} detailsOpen={advanced} onDetailsOpen={setAdvanced} onReset={resetDetails} />
         {!mainOn && !subject && <p className="text-xs text-muted-foreground">Switch something on: the shot needs someone or something to be about.</p>}
         {locked && <p className="text-xs text-muted-foreground">Held while the frames are painted from these settings.</p>}
         <div className="flex min-w-0 flex-col gap-4">
