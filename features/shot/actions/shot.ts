@@ -98,10 +98,11 @@ function shotParts(p: ShotView, b: Beats, expression?: string): PromptParts {
   const who = name ?? shortName(about);
   const first = name && about && !about.toLowerCase().startsWith(name.toLowerCase()) ? `${name}, ${about},` : about || who;
   const said = (x: string[]) => x.filter(Boolean).join(" ");
+  const still = (x: string) => (p.guided ? noCamera(x) : x);
   return {
-    place: locked ?? `${FRAMING_WORDS[m?.framing ?? "painting"]}${place ? ` of ${clean(place)}` : ""}.`,
+    place: (locked && still(locked)) || `${FRAMING_WORDS[m?.framing ?? "painting"]}${place ? ` of ${clean(place)}` : ""}.`,
     who: pov ? `Seen through the eyes of ${first.replace(/,$/, "")}, who` : capital(first),
-    action: said([
+    action: still(said([
       `${clean(b.start)}.`,
       cast(p) ? `Also in the scene: ${cast(p)}.` : "",
       m?.walk ? "They walk steadily across the ground." : "",
@@ -111,10 +112,26 @@ function shotParts(p: ShotView, b: Beats, expression?: string): PromptParts {
       clean(b.end) ? `A moment later, ${who} ${clean(b.end)}.` : "",
       keysPhrase(p),
       expression ? `Their expression: ${expression}.` : "",
-    ]),
+    ])),
     line: said([p.says ?? "", voicePhrase(p)]),
     style: said([`One continuous take with no cuts, ${style}, consistent art style.`, focusPhrase(m)]),
   };
+}
+// The prompt of a take whose keyframes or clay clip carry the move says no move of its own: a
+// sentence or clause that moves the camera ("the camera pushes in slowly; they stand", "as the
+// camera eases back", "The shot ends closer on them") is left out, from a locked camera line, the
+// beats, the keys' captions or the parts as edited.
+const CAMERA = /\b(camera|push(es|ing)? in|pull(s|ing)? (back|out|away)|eases? (back|in)|zoom(s|ing)?|dolly|dollies|pan(s|ning)? (left|right|across)|tilt(s|ing)? (up|down)|ends closer|the shot ends)\b/i;
+function noCamera(text: string) {
+  return text
+    .replace(/,?\s*\bas the camera [^,.;]*/gi, "")
+    .split(/(?<=[.;!?])\s+/)
+    .filter((s) => !CAMERA.test(s))
+    .join(" ")
+    .replace(/(^|[.;!?]\s+),\s*/g, "$1")
+    .replace(/;\s*$/, ".")
+    .replace(/(^|[.!?]\s+)([a-z])/g, (_, a: string, c: string) => a + c.toUpperCase())
+    .trim();
 }
 const shotPrompt = (p: ShotView, b: Beats, expression?: string) => videoOf(shotParts(p, b, expression));
 // How they act and sound, said once per take; the look is left to the pictures, not repeated in words.
@@ -188,8 +205,9 @@ const namesOff = (p: ShotView, caption?: string | null) => !!caption && !!p.off?
 // the subject of the take (with the main character out, the one the line names); their manner and
 // voice are the ones said. A speaker no longer in the shot hands the line to the subject (as the
 // shot row's Says select shows it).
-// off: offWords, for keysPhrase.
-type ShotView = Project & { says?: string; off?: string[] };
+// off: offWords, for keysPhrase. guided: a Camera take, whose keyframes or clay clip carry the move
+// (noCamera).
+type ShotView = Project & { says?: string; off?: string[]; guided?: boolean };
 function shotView(raw: Project): ShotView {
   const line = raw.shot?.line;
   const on = (who: string) => (who === "main" ? mainInShot(raw) : shotAssets(raw).some((a) => a.id === who && a.at));
@@ -197,7 +215,7 @@ function shotView(raw: Project): ShotView {
   const s = subjectOf(p);
   const member = s?.kind === "character" && s.cid ? p.cast?.find((m) => m.id === s.cid) : undefined;
   const name = (s ? (member?.name ?? s.name) : p.characterName)?.trim() || undefined;
-  const view: ShotView = { ...asShot(p), characterName: name, manner: (member ?? p).manner, voice: (member ?? p).voice, off: offWords(raw).filter((w) => !word(w).test(`${name ?? ""} ${asShot(p).character.prompt ?? ""}`)) };
+  const view: ShotView = { ...asShot(p), characterName: name, manner: (member ?? p).manner, voice: (member ?? p).voice, guided: (p.shot?.kind ?? suggestedKind(p)) === "camera", off: offWords(raw).filter((w) => !word(w).test(`${name ?? ""} ${asShot(p).character.prompt ?? ""}`)) };
   const text = line?.text.trim().replace(/^["“]+|["”]+$/g, "");
   if (!line || !text) return view;
   const who = on(line.who) ? line.who : (s?.id ?? "main");
@@ -330,7 +348,7 @@ export async function promptParts(id: string, raw: unknown): Promise<PromptParts
   const saved = await getProject(id);
   if (!saved) throw new Error("Project not found.");
   const p: Project = ask.says && saved.shot ? { ...saved, shot: { ...saved.shot, line: ask.says.text ? ask.says : undefined } } : saved;
-  const v = shotView(p);
+  const v = { ...shotView(p), guided: ask.kind === "camera" };
   const beats = { start: resolveHandles(ask.beats.start, p.sceneAssets ?? []).text, then: ask.beats.then && resolveHandles(ask.beats.then, p.sceneAssets ?? []).text, end: ask.beats.end && resolveHandles(ask.beats.end, p.sceneAssets ?? []).text };
   let sheet: string | undefined;
   if (ask.kind === "character") {
@@ -446,6 +464,8 @@ async function shot(id: string, input: ReturnType<typeof Input.parse>, wait: boo
   const clipFile = cut && (input.draft ? await squeezeClip(cut, length, frames) : cut);
   const keyAt = (f: number) => (input.draft ? draftFrame(f, length, frames) : f);
   // Lightricks: never "clay", "3D" or "Unreal" in a Layout-to-Render prompt, or the take looks like the clip.
+  // A camera take (keys or clip) says no camera move, even in parts edited by hand (the line is said as written).
+  if (!sheet) for (const k of ["place", "who", "action", "style"] as const) if (parts[k]) parts[k] = noCamera(parts[k]!);
   const prompt = clip ? joinParts(parts).replace(/\b(clay|3D|Unreal)\b\s*/gi, "") : joinParts(parts);
   const names = castNames(p);
   const setup: TakeSetup = { in: [...names].filter(([i]) => !p.shot?.off?.includes(i) && (i === "main" || p.sceneAssets?.find((a) => a.id === i)?.at)).map(([, n]) => n), subject: subjectOf(p)?.name, expression, beats, kind, move: p.camera.move, seconds: Math.round((length / 24) * 10) / 10 };
