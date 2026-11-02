@@ -639,6 +639,12 @@ export async function saveLine(id: string, raw: unknown) {
 }
 
 // Who can be in the shot by their roster names, for the shot row's cast chips.
+// Who and what is left out of the shot as saved, read by the stage capture (shot-keyframes.tsx)
+// after a toggle's save: server actions run in order, so it sees the toggle the page may not yet.
+export async function savedOff(id: string): Promise<string[]> {
+  return (await getProject(id))?.shot?.off ?? [];
+}
+
 export async function inShotNames(id: string): Promise<Record<string, string>> {
   const p = await getProject(id);
   return p ? Object.fromEntries(castNames(p)) : {};

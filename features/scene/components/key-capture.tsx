@@ -65,9 +65,12 @@ export function KeyCapture(props: {
       else props.onDone(shots.current);
     }, "image/jpeg", props.clay ? 0.8 : 0.92);
   };
+  // No character on (the main one out, no cast card): the objects are drawn in the Guide look, so
+  // nothing in the stage painting reads as a figure to paint back in.
+  const guide = props.clay || (props.noMain && !props.assets.some((a) => a.kind === "character"));
   return (
     <div aria-hidden className="pointer-events-none fixed top-0 -left-[9999px]" style={{ width: 768, height: 448 }}>
-      <StageViewer dpr={1} settle={props.clay ? 3 : 6} mesh={props.mesh} camera={props.camera} filled look={props.clay ? "guide" : "painting"} grid={!props.clay} pose={{ ...props.poses[i], n: i }} onDrawn={drawn} className="size-full">
+      <StageViewer dpr={1} settle={props.clay ? 3 : 6} mesh={props.mesh} camera={props.camera} filled look={guide ? "guide" : "painting"} grid={!props.clay} pose={{ ...props.poses[i], n: i }} onDrawn={drawn} className="size-full">
         <StageScene
           projectId={props.projectId}
           blocks={props.blocks}

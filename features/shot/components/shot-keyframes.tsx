@@ -11,6 +11,7 @@ import { DEFAULT_MOVE, cardAt, frameCount, keyFrames, momentsOf, placeAt, poses,
 import { sceneKeyFrom } from "@/lib/progress";
 import type { Block, CharacterPose, Job, Keyframes, LayoutClip, SceneAsset, SeededFrom, SetData, StageData } from "@/lib/store";
 import { continueFromPrevious, stopContinuing } from "../actions/continuity";
+import { savedOff } from "../actions/shot";
 import { saveMoments } from "../actions/moments";
 import { ClayClip } from "./clay-clip";
 import { KeyStrip } from "./key-strip";
@@ -99,7 +100,7 @@ const listen = (f: () => void) => (heard.add(f), () => void heard.delete(f));
 export const useCanCapture = () => useSyncExternalStore(listen, () => !!capturer, () => false);
 
 function ShotCapturer(props: { projectId: string; move: CameraMove; base: Omit<React.ComponentProps<typeof KeyCapture>, "projectId" | "poses" | "onDone" | "onError" | "clay" | "onFrame">; keys: React.ComponentProps<typeof KeyCapture>["poses"]; clay: React.ComponentProps<typeof KeyCapture>["poses"]; keysCurrent: boolean; clayCurrent: boolean }) {
-  const [job, setJob] = useState<{ what: "keys" | "clay"; resolve: (b: Blob[]) => void; reject: (e: Error) => void } | null>(null);
+  const [job, setJob] = useState<{ what: "keys" | "clay"; off: string[]; resolve: (b: Blob[]) => void; reject: (e: Error) => void } | null>(null);
   const { projectId, move } = props;
   useEffect(() => {
     capturer = {
@@ -108,7 +109,9 @@ function ShotCapturer(props: { projectId: string; move: CameraMove; base: Omit<R
       capture: async (what) => {
         // Saved first, so the server keys the same frames as the browser draws.
         if (what === "keys") await saveCamera(projectId, move);
-        return new Promise((resolve, reject) => setJob({ what, resolve, reject }));
+        // Who is off as saved: a toggle just before Shoot is saved but not yet in these props.
+        const off = await savedOff(projectId);
+        return new Promise((resolve, reject) => setJob({ what, off, resolve, reject }));
       },
     };
     heard.forEach((f) => f());
@@ -119,7 +122,9 @@ function ShotCapturer(props: { projectId: string; move: CameraMove; base: Omit<R
   }, [props.keysCurrent, props.clayCurrent, projectId, move]);
   if (!job) return null;
   const end = () => setJob(null);
-  return <KeyCapture {...props.base} projectId={props.projectId} poses={job.what === "clay" ? props.clay : props.keys} clay={job.what === "clay"} onDone={(b) => (end(), job.resolve(b))} onError={(m) => (end(), job.reject(new Error(m)))} />;
+  const on = (a: SceneAsset) => !job.off.includes(a.id);
+  const poses = (job.what === "clay" ? props.clay : props.keys).map((p) => (p.assets ? { ...p, assets: p.assets.filter(on) } : p));
+  return <KeyCapture {...props.base} noMain={props.base.noMain || job.off.includes("main")} assets={props.base.assets.filter(on)} projectId={props.projectId} poses={poses} clay={job.what === "clay"} onDone={(b) => (end(), job.resolve(b))} onError={(m) => (end(), job.reject(new Error(m)))} />;
 }
 
 // Continue from the shot before: its picked take's last frame becomes key 1 as it is, and the
