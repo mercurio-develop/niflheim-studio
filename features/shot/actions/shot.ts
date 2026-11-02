@@ -63,17 +63,6 @@ const done = (id: string) => {
 };
 
 
-// The camera, said relative to them (LTX prompting guide: the move, its speed, and what the frame
-// looks like after it).
-const MOVE_WORDS: Record<string, { move: string; ends: string }> = {
-  static: { move: "holds still on them", ends: "on the same framing" },
-  push: { move: "pushes in slowly toward them", ends: "closer on them" },
-  pull: { move: "pulls back slowly", ends: "wider, the place around them in view" },
-  arc: { move: "arcs slowly around them", ends: "on them from a new angle" },
-  crane: { move: "cranes slowly while looking at them", ends: "on them from a new height" },
-  track: { move: "tracks sideways, keeping them in frame", ends: "with them still in frame" },
-  follow: { move: "follows them at the same distance", ends: "still with them" },
-};
 const FRAMING_WORDS: Record<string, string> = { long: "Wide shot", mid: "Medium shot", close: "Close-up", pov: "First-person shot", free: "Shot", painting: "Shot" };
 
 export type Beats = { start: string; then?: string; end?: string };
@@ -85,7 +74,6 @@ function shotPrompt(p: Project, b: Beats) {
   const style = styleById(p.set?.style || p.character.style).phrase;
   const m = p.camera;
   const pov = m?.framing === "pov";
-  const cam = MOVE_WORDS[m?.move ?? "static"];
   const clean = (x?: string) => x?.trim().replace(/[.\s]+$/, "");
   const locked = p.shot?.lockedCamera?.sentence; // a take's camera line, kept: only the action changes
   const lines = [
@@ -95,9 +83,8 @@ function shotPrompt(p: Project, b: Beats) {
     m?.walk ? "They walk steadily across the ground." : "",
     poseOf(p, m?.pose) ? `They ${poseOf(p, m?.pose)}.` : "",
     m?.poseThen ? `Halfway through, they ${poseOf(p, m.poseThen) ?? "return to how they stood at first"}.` : "",
-    locked ? (clean(b.then) ? `Meanwhile, the character ${clean(b.then)}.` : "") : clean(b.then) ? `As the camera ${cam.move}, the character ${clean(b.then)}.` : `The camera ${cam.move}.`,
+    clean(b.then) ? `The character ${clean(b.then)}.` : "",
     clean(b.end) ? `A moment later, the character ${clean(b.end)}.` : "",
-    pov || locked ? "" : `The shot ends ${cam.ends}.`,
     keysPhrase(p),
     voicePhrase(p),
     `One continuous take with no cuts, ${style}, consistent art style.`,
