@@ -1,5 +1,7 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { buttonVariants } from "@/components/ui/button";
 import { ShotCamera } from "@/features/shot/components/shot-camera";
 import { ShotKeyframes } from "@/features/shot/components/shot-keyframes";
 import { FilmStatus } from "@/features/shot/components/film-status";
@@ -8,16 +10,19 @@ import type { ShotListRow } from "@/features/shot/components/shot-list";
 import { asShot, beatsStale, keysProblem, sizeOf, subjectOf, suggestedKind } from "@/features/shot/state";
 import { namedCaptions, whoOf } from "@/features/shot/ingredients";
 import { StepRail } from "@/features/wizard/components/step-rail";
-import { mainInShot, shotAssets, stepStates } from "@/lib/progress";
+import { mainInShot, placementStale, shotAssets, stepStates } from "@/lib/progress";
 import { previousInReel, reelOrder } from "@/features/reel/clips";
-import { allShots, getProject } from "@/lib/store";
+import { allShots, getProject, type Project } from "@/lib/store";
 
 async function Shot({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const project = await getProject(id);
   if (!project) notFound();
   if (!project.character.doneAt) redirect(`/p/${id}/character`);
-  if (stepStates(project).scene !== "done") redirect(`/p/${id}/scene`);
+  // Only a stage never built sends Film back to Place. An out-of-date one opens Film and says why.
+  const scene = stepStates(project).scene;
+  if (scene === "todo") redirect(`/p/${id}/scene`);
+  const staleWhy = scene === "stale" ? whyStale(project) : null;
   // Captions shown with the character named as the take will say them.
   const k = project.keyframes && { ...project.keyframes, captions: namedCaptions(asShot(project)) };
   const seconds = project.keyframes?.full !== undefined ? (project.keyframes.frames.at(-1)! + 1) / 24 : (project.camera?.seconds ?? 4);
@@ -45,6 +50,16 @@ async function Shot({ params }: { params: Promise<{ id: string }> }) {
     <main className="flex w-full flex-1 flex-col">
       <div className="mx-auto w-full max-w-6xl px-4 pt-4">
         <StepRail projectId={id} active="shot" states={stepStates(project)} />
+        {staleWhy && (
+          <div role="status" className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-md border border-dashed border-primary px-4 py-2.5 text-sm">
+            <span>
+              <span className="font-medium text-primary">The stage is out of date.</span> <span className="text-muted-foreground">{staleWhy}</span>
+            </span>
+            <Link href={`/p/${id}/scene`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+              Fix it in Place
+            </Link>
+          </div>
+        )}
       </div>
       <ShotStep
         key={project.activeShot}
@@ -70,6 +85,15 @@ async function Shot({ params }: { params: Promise<{ id: string }> }) {
       />
     </main>
   );
+}
+
+// Why Place is out of date, in the words of what changed since the stage was set.
+function whyStale(p: Project) {
+  if (p.set?.stage && p.set.stage.image !== p.set.image) return "The painting changed since the stage was built: build it again.";
+  const why = placementStale(p);
+  if (why === "turnaround") return "The person changed since they were placed: place them again.";
+  if (why === "set") return "The stage was filled again since the person was placed: place them again.";
+  return "Something on the stage changed since it was set.";
 }
 
 export default function Page(props: PageProps<"/p/[id]/shot">) {
