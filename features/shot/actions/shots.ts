@@ -4,9 +4,11 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { DEFAULT_MOVE, MOVES, presetMove } from "@/lib/camera";
 import { currentFill } from "@/lib/progress";
+import { reelOrder } from "@/features/reel/clips";
 import { DEFAULT_NEGATIVE } from "../graph";
+import { seedShot } from "./continuity";
 import { SHOT_TYPES } from "../state";
-import { SHOT_FIELDS, updateProject, type Project, type ShotData } from "@/lib/store";
+import { allShots, getProject, SHOT_FIELDS, updateProject, type Project, type ShotData } from "@/lib/store";
 
 const done = (id: string) => {
   revalidatePath(`/p/${id}/scene`);
@@ -94,4 +96,59 @@ export async function deleteShot(id: string, raw: unknown) {
     q.shots = q.shots!.filter((s) => s.id !== shot);
   });
   done(id);
+}
+
+// Chains in the reel's order: a shot seeded from the shot just before it continues that one. Each
+// shot in a chain gets its pair, A -> B for the first, B -> C for the next, and so on.
+export async function chainLinks(id: string) {
+  const p = await getProject(id);
+  if (!p) return {};
+  const shots = allShots(p);
+  const order = reelOrder(p);
+  const links: Record<string, string> = {};
+  let run = 0;
+  for (const [i, sid] of order.entries()) {
+    const chained = i > 0 && shots.find((s) => s.id === sid)?.seededFrom?.shot === order[i - 1];
+    run = chained ? run + 1 : 0;
+    if (chained && run === 1) links[order[i - 1]] = pair(0);
+    if (chained) links[sid] = pair(run);
+  }
+  return links;
+}
+const pair = (n: number) => `${String.fromCharCode(65 + Math.min(n, 24))} → ${String.fromCharCode(66 + Math.min(n, 24))}`;
+
+// + Chain next: a new shot right after the active one, same camera and kind, that starts on the
+// last PNG of the active shot's picked take (else its newest): A_B hands B to B_C. Make all shots
+// seeds it again from the take it makes (autopilot markStep).
+export async function chainNext(id: string) {
+  let from = "";
+  let shot = "";
+  await updateProject(id, (q) => {
+    idle(q);
+    from = q.activeShot!;
+    if (!q.shot?.takes.length) throw new Error("Shoot a take first: the next shot starts on its last frame.");
+    const runs = Object.keys(chainRun(q, from)).length;
+    const camera = q.camera && structuredClone(q.camera);
+    const kind = q.shot.kind;
+    park(q);
+    const n = Math.max(0, ...(q.shots ?? []).map((s) => Number(s.id.slice(1)))) + 1;
+    shot = `s${n}`;
+    const at = q.shots!.findIndex((s) => s.id === from) + 1;
+    q.shots = [...q.shots!.slice(0, at), { id: shot, name: `Shot ${n} · ${pair(runs + 1)}` }, ...q.shots!.slice(at)];
+    if (q.reel?.order.includes(from)) q.reel.order = q.reel.order.flatMap((s) => (s === from ? [s, shot] : [s]));
+    load(q, shot);
+    q.camera = camera;
+    q.shot = { action: "", negative: DEFAULT_NEGATIVE, takes: [], kind };
+  });
+  await seedShot(id, shot, from);
+  done(id);
+}
+
+// The shots chained up to and including `to` (to itself counted once it continues another).
+function chainRun(p: Project, to: string) {
+  const shots = allShots(p);
+  const order = reelOrder(p);
+  const run: Record<string, true> = {};
+  for (let i = order.indexOf(to); i > 0 && shots.find((s) => s.id === order[i])?.seededFrom?.shot === order[i - 1]; i--) run[order[i]] = true;
+  return run;
 }

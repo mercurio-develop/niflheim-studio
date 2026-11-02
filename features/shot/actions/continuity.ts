@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 import { revalidatePath } from "next/cache";
 import { DEFAULT_MOVE, momentsOf, type CameraMove, type Mark } from "@/lib/camera";
 import { previousInReel } from "@/features/reel/clips";
-import { getProject, projectDir, updateProject, type Project } from "@/lib/store";
+import { allShots, getProject, projectDir, updateProject, type Project, type ShotData } from "@/lib/store";
 import { PYTHON } from "@/lib/python";
 import { startJob } from "@/lib/jobs";
 
@@ -41,26 +41,39 @@ export async function continueFromPrevious(id: string) {
   if (!p) throw new Error("Project not found.");
   const prev = await previousTake(p);
   if (!prev?.video) throw new Error("The shot before this one has no take yet.");
-  const video = prev.video;
-  // The last frame is grabbed in the keyframes job (a second, but never inside the request); the
-  // job's lock also keeps it from racing a keyframe paint.
+  await seedShot(id, p.activeShot!, prev.shot.id);
+  done(id);
+}
+
+// Shot `target` (active or stashed) starts on the last frame of shot `from`'s picked take, else its
+// newest: B_C on A_B's end, C_D on B_C's. The frame is grabbed in the keyframes job (a second, but
+// never inside the request); the job's lock also keeps it from racing a keyframe paint.
+export async function seedShot(id: string, target: string, from: string) {
+  const p = await getProject(id);
+  if (!p?.shots?.some((s) => s.id === target) || target === from) throw new Error("No such shot.");
+  const src = allShots(p).find((s) => s.id === from);
+  const takes = src?.shot?.takes ?? [];
+  if (!src || !takes.length) throw new Error("The shot before this one has no take yet.");
+  const take = src.shot?.picked ?? takes.length - 1;
+  const video = takes[take].video;
   await startJob(id, "keyframes", async (ctx) => {
     const frame = path.join(projectDir(id), "shot", "seed", `${Date.now().toString(36)}.png`);
     await mkdir(path.dirname(frame), { recursive: true });
     await run(PYTHON, ["-I", LAST_FRAME, path.join(projectDir(id), video), frame]);
     if (!(await ctx.alive())) return;
-    const marks = lastMarks(prev.shot.camera);
+    const marks = lastMarks(src.camera);
     await updateProject(id, (q) => {
-      const m: CameraMove = { ...(q.camera ?? DEFAULT_MOVE) };
+      const data: ShotData = q.activeShot === target ? q : (q.stash?.[target] ?? {});
+      const m: CameraMove = { ...(data.camera ?? DEFAULT_MOVE) };
       const ms = momentsOf(m);
       if (Object.keys(marks).length) {
         m.moments = ms[0]?.frame === 0 ? [{ ...ms[0], marks: { ...ms[0].marks, ...marks } }, ...ms.slice(1)] : [{ frame: 0, marks }, ...ms];
       }
-      q.camera = m;
-      q.seededFrom = { shot: prev.shot.id, take: prev.take, frame: path.relative(projectDir(id), frame) };
+      data.camera = m;
+      data.seededFrom = { shot: from, take, frame: path.relative(projectDir(id), frame) };
+      if (q.activeShot !== target) q.stash = { ...q.stash, [target]: data };
     });
   }, "Taking the last frame of the shot before");
-  done(id);
 }
 
 // Key 1 is painted from the capture again; the moments stay as they are.

@@ -2,7 +2,7 @@
 
 import { SectionNav } from "@/components/section-nav";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { Dices, Download, Lock, LockOpen, Plus, Trash2, X } from "lucide-react";
+import { Dices, Download, Link2, Lock, LockOpen, Plus, Trash2, X } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { FadeImage } from "@/components/fade-image";
@@ -13,7 +13,7 @@ import { RecordLine } from "@/features/wizard/components/job-status";
 import type { Job, Keyframes, Shot, ShotKind, TakeSetup } from "@/lib/store";
 import { goodTake } from "@/lib/score";
 import { cn } from "@/lib/utils";
-import { addExpression, cancelShot, deleteTake, oneShoot as oneShootAction, removeExpression, saveBeats, setInShot, setShotKind } from "../actions/shot";
+import { addExpression, cancelShot, chainSegments, deleteTake, oneShoot as oneShootAction, removeExpression, saveBeats, setInShot, setShotKind } from "../actions/shot";
 import { clayFrameMax } from "../state";
 import { shootCapturer } from "./shot-keyframes";
 import { drawShotSheet, paintedFaces } from "../actions/sheet";
@@ -138,6 +138,15 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
   const now: TakeSetup = { in: inShot.filter((x) => x.on).map((x) => x.name), subject: inShot.find((x) => x.id === subject)?.name, expression: expression || undefined, beats: { start: beats.start, then: beats.then || undefined, end: beats.end || undefined }, kind, move: props.move, seconds: Math.round(props.seconds * 10) / 10 };
   const pendingChanges = last?.setup ? changes(last.setup, now) : [];
   const shotNo = props.shots.findIndex((s) => s.active) + 1;
+  // Start -> End chaining in this shot: its keys A -> B (-> C -> D) shot as A_B, B_C, C_D, each
+  // starting on the last frame of the one before, stitched into one take (chainSegments).
+  const chainKeys = props.ready ? props.keyframes!.keys.filter((k): k is string => !!k).slice(0, 8) : [];
+  const [chainLen, setChainLen] = useState(2);
+  const chain = chainKeys.slice(0, Math.min(chainLen, chainKeys.length));
+  const letter = (i: number) => String.fromCharCode(65 + i);
+  const segmentNames = chain.slice(1).map((_, i) => `${letter(i)}_${letter(i + 1)}`);
+  const canChain = character && !!props.sheet && chain.length >= 2 && canGenerate;
+  const shootChain = () => run(() => chainSegments(props.projectId, { keys: chain, beats: [beats], expression: expression || undefined }));
   // The painted expressions, with their pictures: picking one is the shot's expression by its label,
   // so the take's sheet and Key 1's face take that cell (face.ts expressionCell).
   const [painted, setPainted] = useState<{ id: string; label: string; image: string }[]>([]);
@@ -190,7 +199,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
           <span className="font-mono text-xs text-muted-foreground">03 · Shots</span>
           <h1 className="text-2xl font-semibold tracking-tight">Say what happens</h1>
         </div>
-        <ShotTabs projectId={props.projectId} shots={props.shots} locked={running} />
+        <ShotTabs projectId={props.projectId} shots={props.shots} locked={running} hasTake={takes.length > 0} />
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_16rem]">
         <fieldset disabled={locked} className="contents" title={locked ? "The keyframes are being painted from these settings" : undefined}>
           <ShotFrameContext.Provider value={{ beats, setBeat: (id, v) => setBeats((b) => ({ ...b, [id]: v })), shoot: { label: phase ?? (running ? "Shooting…" : keysFirst && needsKeys && !props.ready ? "Paint keyframes" : count === 1 ? "Shoot" : `Shoot ${count}`), busy: (pending && !running) || !!phase, disabled: !canGenerate, title: "Draws and paints what is out of date (keyframes, motion guide), then shoots the takes", onShoot: () => generate(count) }, face }}>{props.cameraPanel}</ShotFrameContext.Provider>
@@ -344,6 +353,38 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
               </p>
             )}
           </div>
+          {character && props.sheet && chainKeys.length >= 2 && (
+            <div className="flex flex-wrap items-center gap-2 border-b pb-3" role="group" aria-label="Chain the keys">
+              <span className="mr-1 text-xs text-muted-foreground">Chain</span>
+              {chain.map((k, i) => (
+                <span key={k} className="flex items-center gap-1.5">
+                  {i > 0 && <span className="text-xs text-muted-foreground">→</span>}
+                  <span className="relative">
+                    <FadeImage src={file(k)} alt={`Key ${i + 1}`} className="h-8 w-14 rounded-sm border object-cover" />
+                    <span className="absolute top-0 left-0 rounded-br-sm bg-background/80 px-1 font-mono text-[10px]">{letter(i)}</span>
+                  </span>
+                </span>
+              ))}
+              {chain.length < chainKeys.length && (
+                <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => setChainLen(chain.length + 1)} title={`Add key ${chain.length + 1}: one more segment that starts where ${segmentNames.at(-1)} ends`}>
+                  <Plus data-icon="inline-start" />
+                  Chain next {letter(chain.length - 1)} → {letter(chain.length)}
+                </Button>
+              )}
+              {chain.length > 2 && (
+                <Button type="button" size="sm" variant="ghost" disabled={busy} aria-label="Drop the last key" onClick={() => setChainLen(chain.length - 1)}>
+                  <X className="size-3.5" />
+                </Button>
+              )}
+              <Button type="button" size="sm" variant="outline" className="ml-auto" disabled={!canChain} onClick={shootChain} title="Each segment holds its start and end key beside the sheet; the next one starts on its last frame, and the repeated frame is trimmed where they join">
+                <Link2 data-icon="inline-start" />
+                Shoot {segmentNames.join(", ")}
+              </Button>
+              <span className="w-full font-mono text-[11px] text-muted-foreground">
+                ~{Math.round((expected * segmentNames.length) / 60)} min · one take of {segmentNames.length * 5} s, A_B + B_C… joined with no pop
+              </span>
+            </div>
+          )}
           <details className="border-b pb-3 text-xs">
             <summary className="cursor-pointer text-muted-foreground hover:text-foreground">Advanced</summary>
             <div className="mt-2 flex flex-col gap-2">
@@ -428,7 +469,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
                     <span className="flex items-center gap-1">
                       <span className="min-w-0 flex-1">
                         <span className="font-mono text-foreground">Take {i + 1}</span>
-                        {t.layout ? " · follows the motion guide" : t.kind === "character" ? " · held to the sheet" : ""}
+                        {t.layout ? " · follows the motion guide" : /^[A-Z]_[A-Z]( |$)/.test(t.keys) ? ` · chained ${t.keys.split(" ").join(" + ")}` : t.kind === "character" ? " · held to the sheet" : ""}
                         {t.score && (
                           <span title={`Camera travel ${t.score.travel.toFixed(0)} px of flow; frames where something pops in: ${t.score.popins} of ${t.frames}, worst spike ${t.score.worst.toFixed(1)} (steady: at most 10% and under 15; scripts/score_take.py)`}>
                             {" "}· {goodTake(t.score, t.frames) ? (t.score.popins === 0 ? "steady, nothing pops in" : "steady") : `${t.score.popins} of ${t.frames} frames pop in`}

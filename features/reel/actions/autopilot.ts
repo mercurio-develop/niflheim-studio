@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { allShots, getProject, updateProject, type AutopilotStep } from "@/lib/store";
+import { seedShot } from "@/features/shot/actions/continuity";
 import { bestTake } from "../best";
 
 const done = (id: string) => revalidatePath(`/p/${id}/export`);
@@ -50,7 +51,22 @@ export async function markStep(id: string, raw: unknown) {
     else if (a.steps.every((s) => s.status === "done")) a.state = "done";
     else a.state = "running";
   });
+  await seedChained(id, m.step, m.status);
   done(id);
+}
+
+// A chained sequence (A_B, B_C, C_D: each shot seeded from the one before) is seeded again as the
+// run goes: when a shot's last step is done, the next included shot that continues it starts on
+// the last PNG of the take just made. Its keys step waits for that keyframes job.
+async function seedChained(id: string, step: number, status: string) {
+  const p = await getProject(id);
+  const a = p?.autopilot;
+  const st = a?.steps[step];
+  if (!p || !a || !st || status !== "done" || st.kind === "export" || a.steps[step + 1]?.shot === st.shot) return;
+  const plan = a.plan.filter((s) => s.include);
+  const next = plan[plan.findIndex((s) => s.shot === st.shot) + 1]?.shot;
+  const shot = next && allShots(p).find((s) => s.id === next);
+  if (shot && shot.seededFrom?.shot === st.shot) await seedShot(id, next, st.shot);
 }
 
 export async function stopAutopilot(id: string) {
