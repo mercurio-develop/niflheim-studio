@@ -7,12 +7,13 @@ import { Link2, Link2Off } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { FadeImage } from "@/components/fade-image";
 import { LoadingDots } from "@/components/loading-dots";
-import { DEFAULT_MOVE, cardAt, frameCount, keyFrames, placeAt, poses, type CameraMove } from "@/lib/camera";
+import { DEFAULT_MOVE, cardAt, frameCount, keyFrames, momentsOf, placeAt, poses, type CameraMove, type Moment } from "@/lib/camera";
 import { sceneKeyFrom } from "@/lib/progress";
 import type { Block, CharacterPose, Job, Keyframes, LayoutClip, SceneAsset, SeededFrom, SetData, StageData } from "@/lib/store";
 import { continueFromPrevious, stopContinuing } from "../actions/continuity";
+import { saveMoments } from "../actions/moments";
 import { ClayClip } from "./clay-clip";
-import { KeyframesPanel } from "./keyframes";
+import { KeyStrip } from "./key-strip";
 
 // The active shot's keyframes, made here from the Scene's stage, placement and camera move (moved
 // from Scene, decision 0010): the stage is captured off screen at each key pose and painted.
@@ -40,6 +41,21 @@ export function ShotKeyframes(props: { projectId: string; set: SetData | null; p
     turn: placeAt(move, "main", { at, turn: props.placement!.turn }, f).turn,
     assets: props.assets.map((a) => (a.at ? { ...a, ...(({ at, turn }) => ({ at, turn }))(placeAt(move, a.id, { at: a.at, turn: a.turn }, f)) } : a)),
   });
+  // The key strip's + and x: the keys become the move's moments at those frames, a new one with the
+  // camera and everyone where the move has them there (lib/camera.ts keyFrames takes them from it).
+  const setKeys = (frames: number[]) => {
+    const ms = momentsOf(move);
+    const withCamera = !ms.length || ms.some((x) => x.camera);
+    const marksAt = (f: number): Moment["marks"] => {
+      const main = placeAt(move, "main", { at, turn: props.placement!.turn }, f);
+      return {
+        ...(props.noMain ? {} : { main: { at: main.at, turn: main.turn, ...(main.pose && /^[a-z0-9]{0,16}$/.test(main.pose) ? { pose: main.pose } : {}) } }),
+        ...Object.fromEntries(props.assets.filter((a) => a.at).map((a) => [a.id, (({ at, turn }) => ({ at, turn }))(placeAt(move, a.id, { at: a.at!, turn: a.turn }, f))])),
+      };
+    };
+    const next = frames.map((f) => ms.find((x) => x.frame === f) ?? { frame: f, ...(withCamera ? { camera: { from: path[Math.min(f, path.length - 1)].position, look: path[Math.min(f, path.length - 1)].target } } : {}), marks: marksAt(f) });
+    return saveMoments(props.projectId, next);
+  };
   const base = {
     mesh: `/api/files/${props.projectId}/${fill.mesh}`,
     camera: cam,
@@ -55,14 +71,16 @@ export function ShotKeyframes(props: { projectId: string; set: SetData | null; p
     <div className="flex flex-col gap-3">
       <ShotCapturer projectId={props.projectId} move={move} base={base} keys={keyFrames(move).map(poseAt)} clay={Array.from({ length: frameCount(move.seconds) }, (_, f) => poseAt(Math.min(f, path.length - 1)))} keysCurrent={!!props.keyframes && props.keyframes.key === key && props.keyframes.keys.every(Boolean) && (props.keyframes.full ?? props.keyframes.frames.at(-1)) === frameCount(move.seconds) - 1} clayCurrent={props.layout?.key === key && props.layout.frames === frameCount(move.seconds)} />
       {props.continuity && <Continue projectId={props.projectId} {...props.continuity} busy={props.job?.status === "running"} />}
-      <KeyframesPanel
+      <KeyStrip
         projectId={props.projectId}
         keyframes={props.keyframes}
         current={!!props.keyframes && props.keyframes.key === key && !props.beatsChanged}
         beatsChanged={props.beatsChanged}
         canCut={props.canCut}
         frames={keyFrames(move)}
+        length={frameCount(move.seconds)}
         job={props.job}
+        onKeys={setKeys}
       />
       <ClayClip projectId={props.projectId} layout={props.layout} job={props.layoutJob} current={props.layout?.key === key} />
     </div>
