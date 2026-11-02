@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { startJob } from "@/lib/jobs";
-import { getProject, projectDir, updateProject } from "@/lib/store";
+import { allShots, getProject, projectDir, reelTake, updateProject } from "@/lib/store";
 import { reelClips } from "../clips";
 import { clipVideo } from "../effects";
 import { PYTHON } from "@/lib/python";
@@ -33,8 +33,9 @@ export async function saveReel(id: string, raw: unknown) {
 export async function exportReel(id: string) {
   const p = await getProject(id);
   if (!p) throw new Error("Project not found.");
-  // Each picked take as the reel plays it: with its effect, when one is in use.
-  const clips = reelClips(p).map((c) => ({ ...c, video: clipVideo(id, c.video) }));
+  // Each picked take as the reel plays it: with its effect, when one is in use. Drafts never play.
+  const shots = allShots(p);
+  const clips = reelClips(p).filter((c) => reelTake(shots.find((s) => s.id === c.shot)?.shot)).map((c) => ({ ...c, video: clipVideo(id, c.video) }));
   if (!clips.length) throw new Error("Pick a take in at least one shot first.");
   // A join nobody chose is a fade (the reel's one join control, Order; Autopilot keeps it).
   const joins = clips.slice(1).map((_, i) => p.reel?.joins[i] ?? "fade");
