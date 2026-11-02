@@ -459,3 +459,18 @@ export function keyFrames(m: CameraMove): number[] {
   if (out.at(-1) !== n - 1) out.push(n - 1);
   return out;
 }
+
+// The beat each key shows (null: as staged). Key 1 always shows the stage as staged. By default the
+// beats with words in them are spread in order over the keys after the first (four keys: start,
+// then, end); set (Keyframes.beatAt), the user's own key-to-beat map, overrides it, and a key
+// mapped to a beat that is now empty shows none.
+export type BeatName = "start" | "then" | "end";
+export const BEAT_NAMES: BeatName[] = ["start", "then", "end"];
+export function keyBeats(n: number, beats?: Partial<Record<BeatName, string>>, set?: (BeatName | null)[]): (BeatName | null)[] {
+  const have = BEAT_NAMES.filter((b) => beats?.[b]?.trim());
+  return Array.from({ length: n }, (_, i) => {
+    if (i === 0 || !have.length) return null;
+    if (set && i < set.length) return set[i] && have.includes(set[i]!) ? set[i] : null;
+    return have[Math.min(have.length - 1, Math.floor(((i - 1) * have.length) / Math.max(1, n - 1)))];
+  });
+}
