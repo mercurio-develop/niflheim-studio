@@ -11,7 +11,7 @@ import { characterImage, currentFill, mainInShot, sceneKey, shotAssets } from "@
 import { runWorkflow } from "@/lib/comfy";
 import { cancelJob, startJob } from "@/lib/jobs";
 import { takeProblem } from "@/lib/job-sheet";
-import { allShots, getProject, projectDir, updateProject, type Project, type Take, type TakeScore, type TakeSetup } from "@/lib/store";
+import { allShots, getProject, projectDir, updateProject, type Project, type Take, type TakeScore, type TakeSetup, type TakeGuide, type StageOff } from "@/lib/store";
 import { shotPlace } from "@/features/scene/prompt";
 import { DEFAULT_NEGATIVE, draftFrame, draftLength, END_NEW_POSE_STRENGTH, END_STRENGTH, halveGraph, middleImageNode, shapeShot } from "../graph";
 import { asShot, beatsStale, keysProblem, subjectOf, suggestedKind } from "../state";
@@ -446,8 +446,10 @@ async function shot(id: string, input: ReturnType<typeof Input.parse>, wait: boo
       if (!(await ctx.alive())) return;
       await ctx.progress(tries > 1 ? `Checking take ${n}` : "Checking the take");
       const [score, strip] = await Promise.all([scoreTake(video), stripOf(video, frames)]);
+      const guide: TakeGuide = clip ? "layout" : sheet ? (fromKey ? "sheet+key1" : "sheet") : "keys";
+      const stageOff: StageOff | undefined = guide !== "sheet" ? undefined : keysProblem(p) ? "keys" : suggestedKind(p) === "camera" ? "moving" : "off";
       await updateProject(id, (q) => {
-        const take = { video: path.relative(projectDir(id), video), action, seed, frames, keys: k?.at ?? "", seconds: Math.round((frames - 1) / 24), at: new Date().toISOString(), score, prompt, kind, layout: !!clip, strip: strip && path.relative(projectDir(id), strip), setup, ...(input.draft && { draft: true }) };
+        const take = { video: path.relative(projectDir(id), video), action, seed, frames, keys: k?.at ?? "", seconds: Math.round((frames - 1) / 24), at: new Date().toISOString(), score, prompt, kind, layout: !!clip, strip: strip && path.relative(projectDir(id), strip), setup, ...(input.draft && { draft: true }), guide, ...(stageOff && { stageOff }) };
         q.shot = { action, negative, ...q.shot, takes: [...(q.shot?.takes ?? []), take] };
       });
     }
