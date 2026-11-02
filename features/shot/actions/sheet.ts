@@ -32,6 +32,14 @@ export async function sheetLine(id: string, cid = "c1") {
   return { description: r.description, output: output ?? null, blocked: r.blocked };
 }
 
+// The painted expressions the shot row's Face picker shows, with their pictures (face.ts matches
+// the shot's expression to one of them by its label).
+export async function paintedFaces(id: string) {
+  const p = await getProject(id);
+  if (!p) throw new Error("Project not found.");
+  return (asShot(p).sheet?.cells ?? []).filter((c) => c.kind === "expression" && c.image).map((c) => ({ id: c.id, label: c.label, image: c.image! }));
+}
+
 export async function drawShotSheet(id: string, raw: unknown) {
   const choice = Choice.parse(raw);
   const raw0 = await getProject(id);

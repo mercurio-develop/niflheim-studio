@@ -43,10 +43,12 @@ const BEATS = [
 type BeatId = (typeof BEATS)[number]["id"];
 // shoot is the one Shoot button of the shot, kept by the shot page and worn by the picture.
 export type ShootState = { label: string; busy: boolean; disabled: boolean; title: string; onShoot: () => void };
-export const ShotFrameContext = createContext<{ beats: Record<BeatId, string>; setBeat: (id: BeatId, v: string) => void; shoot: ShootState } | null>(null);
+// face is the shot row's Face picker, kept by the shot page (the expression is the take's).
+export const ShotFrameContext = createContext<{ beats: Record<BeatId, string>; setBeat: (id: BeatId, v: string) => void; shoot: ShootState; face?: React.ReactNode } | null>(null);
 
 // The strip on the picture: start pose, the three lines, end pose. A line edits in place and frames
 // the end it belongs to (the first line the start, the last the end; the middle keeps the end shown).
+// The start pose is picked on the shot row under the picture, the end pose here.
 type PoseChoice = { id: string; label: string; src?: string };
 function Strip(props: { assets: SceneAsset[]; fileUrl: (f: string) => string; end: 0 | 1; onEnd: (e: 0 | 1) => void; start: string; finish: string; choices: PoseChoice[]; current: [string, string]; onPose: (e: 0 | 1, id: string) => void }) {
   const frame = useContext(ShotFrameContext)!;
@@ -58,10 +60,10 @@ function Strip(props: { assets: SceneAsset[]; fileUrl: (f: string) => string; en
       <button
         type="button"
         aria-pressed={on}
-        aria-expanded={picking === e}
+        aria-expanded={e ? picking === e : undefined}
         onClick={() => {
           props.onEnd(e);
-          setPicking(picking === e || !props.choices.length ? null : e);
+          setPicking(picking === e || !e || !props.choices.length ? null : e);
         }}
         className="flex flex-col items-start rounded-md border bg-background/80 px-2 py-1 text-left text-xs backdrop-blur aria-pressed:border-primary"
       >
@@ -110,6 +112,22 @@ function Strip(props: { assets: SceneAsset[]; fileUrl: (f: string) => string; en
       ))}
       {pose(props.finish, props.end === 1, "End pose", 1)}
     </div>
+  );
+}
+
+// One picture to pick on the shot row (a pose's front view, a painted expression), or a word when
+// there is no picture.
+export function PickThumb(props: { label: string; src?: string; on: boolean; onPick: () => void; title?: string }) {
+  return (
+    <button type="button" aria-pressed={props.on} title={props.title ?? props.label} onClick={props.onPick} className="flex w-14 shrink-0 flex-col items-center gap-0.5 rounded-md border p-1 text-[10px] transition-colors hover:border-ring/60 aria-pressed:border-primary aria-pressed:text-primary">
+      {props.src ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={props.src} alt="" className="aspect-square w-full rounded bg-muted object-contain" />
+      ) : (
+        <span className="aspect-square w-full rounded bg-muted" />
+      )}
+      <span className="w-full truncate text-center">{props.label}</span>
+    </button>
   );
 }
 
@@ -322,6 +340,21 @@ export function ShotCamera(props: { projectId: string; set: SetData | null; plac
       {viewer && (
           <>
             {viewer}
+            {inFrame && !props.noMain && (
+              // The shot row: the pose Key 1 wears (the card on the stage and the shot's sheet both
+              // read it) and the face (the sheet's expression and Key 1's face).
+              <div className="flex flex-wrap items-start gap-x-6 gap-y-2" role="group" aria-label="Pose and face">
+                <div className="flex min-w-0 flex-col gap-1">
+                  <span className="text-xs text-muted-foreground">Pose</span>
+                  <div className="flex gap-1.5 overflow-x-auto" role="group" aria-label="Pose">
+                    {[{ id: "", label: "As designed" } as PoseChoice, ...ready4.map((p) => ({ id: p.id, label: p.label, src: urls(p.views).front }))].map((c) => (
+                      <PickThumb key={c.id || "designed"} label={c.label} src={c.src ?? urls(pl?.cutouts ?? {}).front} on={(endPose(0) ?? "") === c.id} onPick={() => (setSel(null), setEnd(0), setPose(0, c.id))} />
+                    ))}
+                  </div>
+                </div>
+                {frameCtx?.face}
+              </div>
+            )}
             {(more || ms.length > 0) && <MomentsBar
               moments={ms}
               frames={n}

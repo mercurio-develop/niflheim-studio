@@ -16,12 +16,12 @@ import { cn } from "@/lib/utils";
 import { addExpression, cancelShot, deleteTake, oneShoot as oneShootAction, removeExpression, saveBeats, setInShot, setShotKind } from "../actions/shot";
 import { clayFrameMax } from "../state";
 import { shootCapturer } from "./shot-keyframes";
-import { drawShotSheet } from "../actions/sheet";
+import { drawShotSheet, paintedFaces } from "../actions/sheet";
 import { chip } from "@/features/scene/components/chip";
 import { ShotTabs, type ShotTab } from "./shot-tabs";
 import { changes } from "../setup";
 import { lockTakeCamera, unlockCamera } from "../actions/camera-lock";
-import { ShotFrameContext } from "./shot-camera";
+import { PickThumb, ShotFrameContext } from "./shot-camera";
 import { SentLine } from "./sent-line";
 
 // Actions that only use what is in the keyframes: a prop the keys do not show makes LTX conjure it
@@ -138,6 +138,47 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
   const now: TakeSetup = { in: inShot.filter((x) => x.on).map((x) => x.name), subject: inShot.find((x) => x.id === subject)?.name, expression: expression || undefined, beats: { start: beats.start, then: beats.then || undefined, end: beats.end || undefined }, kind, move: props.move, seconds: Math.round(props.seconds * 10) / 10 };
   const pendingChanges = last?.setup ? changes(last.setup, now) : [];
   const shotNo = props.shots.findIndex((s) => s.active) + 1;
+  // The painted expressions, with their pictures: picking one is the shot's expression by its label,
+  // so the take's sheet and Key 1's face take that cell (face.ts expressionCell).
+  const [painted, setPainted] = useState<{ id: string; label: string; image: string }[]>([]);
+  useEffect(() => {
+    paintedFaces(props.projectId).then(setPainted, () => setPainted([]));
+  }, [props.projectId, props.sheet, props.choices.expressions.length]);
+  const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  const words = [...EXPRESSIONS, ...props.expressions.filter((e) => !EXPRESSIONS.includes(e))].filter((e) => !painted.some((c) => same(c.label, e)));
+  const face = (
+    <div className="flex min-w-0 flex-1 flex-col gap-1">
+      <span className="text-xs text-muted-foreground">Face{painted.length ? "" : ": paint expressions on the character's sheet to pick them here"}</span>
+      <fieldset disabled={locked} className="flex flex-wrap items-start gap-1.5" aria-label="Face">
+        {painted.map((c) => (
+          <PickThumb key={c.id} label={c.label} src={file(c.image)} on={same(expression, c.label)} onPick={() => setExpression(same(expression, c.label) ? "" : c.label)} title={`${c.label}: the sheet and Key 1's face take this painted expression`} />
+        ))}
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <div className="flex flex-wrap gap-1.5">
+            {words.map((e) => (
+              <span key={e} className="inline-flex items-center">
+                <button type="button" aria-pressed={expression === e} onClick={() => setExpression(expression === e ? "" : e)} title="Said in the take's words only: it has no painted face" className={chip(expression === e)}>
+                  {e}
+                </button>
+                {props.expressions.includes(e) && !EXPRESSIONS.includes(e) && (
+                  <button type="button" aria-label={`Remove ${e}`} onClick={() => run(() => removeExpression(props.projectId, e))} className="px-1 text-muted-foreground hover:text-foreground">
+                    <X className="size-3" />
+                  </button>
+                )}
+              </span>
+            ))}
+          </div>
+          <div className="flex gap-2">
+            <Input aria-label="A new expression in your own words" value={newExpression} maxLength={60} placeholder="your own words: a nervous half-smile" onChange={(e) => setNewExpression(e.target.value)} onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), addNew())} className="h-7 text-xs sm:max-w-xs" />
+            <Button type="button" size="sm" variant="outline" disabled={newExpression.trim().length < 2} onClick={addNew}>
+              <Plus data-icon="inline-start" />
+              Add
+            </Button>
+          </div>
+        </div>
+      </fieldset>
+    </div>
+  );
 
   return (
     <>
@@ -152,7 +193,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
         <ShotTabs projectId={props.projectId} shots={props.shots} locked={running} />
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_16rem]">
         <fieldset disabled={locked} className="contents" title={locked ? "The keyframes are being painted from these settings" : undefined}>
-          <ShotFrameContext.Provider value={{ beats, setBeat: (id, v) => setBeats((b) => ({ ...b, [id]: v })), shoot: { label: phase ?? (running ? "Shooting…" : keysFirst && needsKeys && !props.ready ? "Paint keyframes" : count === 1 ? "Shoot" : `Shoot ${count}`), busy: (pending && !running) || !!phase, disabled: !canGenerate, title: "Draws and paints what is out of date (keyframes, motion guide), then shoots the takes", onShoot: () => generate(count) } }}>{props.cameraPanel}</ShotFrameContext.Provider>
+          <ShotFrameContext.Provider value={{ beats, setBeat: (id, v) => setBeats((b) => ({ ...b, [id]: v })), shoot: { label: phase ?? (running ? "Shooting…" : keysFirst && needsKeys && !props.ready ? "Paint keyframes" : count === 1 ? "Shoot" : `Shoot ${count}`), busy: (pending && !running) || !!phase, disabled: !canGenerate, title: "Draws and paints what is out of date (keyframes, motion guide), then shoots the takes", onShoot: () => generate(count) }, face }}>{props.cameraPanel}</ShotFrameContext.Provider>
         </fieldset>
         <aside aria-label="The latest take" className="flex min-w-0 flex-col gap-2 rounded-lg border p-2">
           <span className="text-xs text-muted-foreground">Latest take</span>
@@ -175,7 +216,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
         </aside>
         </div>
 
-        <Section id="action" n="2" tone="bg-tone-yellow" title="What happens" line="Who is in the shot and their expression. What they do is written on the picture above, in three short beats with a verb each. The keyframes after the first are painted with them (Generate paints them again after a change), so the take does what they show; a thing not in the scene (a lantern, a sword) appears out of nowhere."
+        <Section id="action" n="2" tone="bg-tone-yellow" title="What happens" line="Who is in the shot (their pose and face are picked under the picture). What they do is written on the picture above, in three short beats with a verb each. The keyframes after the first are painted with them (Generate paints them again after a change), so the take does what they show; a thing not in the scene (a lantern, a sword) appears out of nowhere."
           summary={props.shot?.action || "Say what the character does"}
           open={!takes.length}
           className="nifl-enter"
@@ -206,30 +247,6 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
                 <p className="text-xs text-muted-foreground">
                   {mainOn ? "Tap to leave someone or something out of this shot. The keyframes are drawn again without them." : subject ? "Without the character, ★ marks who or what the shot is about: its sheet guides Character takes." : "Switch something on: the shot needs someone or something to be about."}
                 </p>
-              </div>
-              <span className="pt-1 text-xs text-muted-foreground">Expression</span>
-              <div className="flex flex-col gap-1.5">
-                <div className="flex flex-wrap gap-1.5" role="group" aria-label="Expression">
-                  {[...EXPRESSIONS, ...props.expressions.filter((e) => !EXPRESSIONS.includes(e))].map((e) => (
-                    <span key={e} className="inline-flex items-center">
-                      <button type="button" aria-pressed={expression === e} onClick={() => setExpression(expression === e ? "" : e)} className={chip(expression === e)}>
-                        {e}
-                      </button>
-                      {props.expressions.includes(e) && !EXPRESSIONS.includes(e) && (
-                        <button type="button" aria-label={`Remove ${e}`} onClick={() => run(() => removeExpression(props.projectId, e))} className="px-1 text-muted-foreground hover:text-foreground">
-                          <X className="size-3" />
-                        </button>
-                      )}
-                    </span>
-                  ))}
-                </div>
-                <div className="flex gap-2">
-                  <Input aria-label="A new expression in your own words" value={newExpression} maxLength={60} placeholder="a new one in your own words: a nervous half-smile" onChange={(e) => setNewExpression(e.target.value)} onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), addNew())} className="sm:max-w-sm" />
-                  <Button type="button" size="sm" variant="outline" disabled={newExpression.trim().length < 2} onClick={addNew}>
-                    <Plus data-icon="inline-start" />
-                    Add
-                  </Button>
-                </div>
               </div>
             </div>
             {!action && (
@@ -288,30 +305,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
                   <FadeImage src={file(own?.drawn ?? props.sheet)} alt={own ? "This shot's sheet" : "The character's sheet"} className="aspect-[768/448] w-full max-w-64 shrink-0 rounded border bg-black object-contain" />
                   <div className="flex min-w-0 flex-col gap-1.5">
                     <RecordLine projectId={props.projectId} again={`${props.job?.status}${own?.drawn}${props.sheet}`} />
-                    {(props.choices.expressions.length > 0 || props.choices.poses.length > 0 || props.choices.props.length > 0) && (
-                      <div className="flex flex-col gap-1.5 border-b pb-2">
-                        <span className="text-xs text-muted-foreground">This shot&apos;s sheet: {own ? "drawn" : "the character's, unless you draw one"}</span>
-                        {[
-                          { label: "Face", items: props.choices.expressions, on: (id: string) => pick.expression === id, set: (id: string) => (setPick((x) => ({ ...x, expression: x.expression === id ? undefined : id })), setExpression(props.choices.expressions.find((e) => e.id === id)?.label ?? expression)) },
-                          { label: "Pose", items: props.choices.poses, on: (id: string) => pick.pose === id, set: (id: string) => setPick((x) => ({ ...x, pose: x.pose === id ? undefined : id })) },
-                          { label: "Props", items: props.choices.props, on: (id: string) => pick.props.includes(id), set: toggleProp },
-                        ]
-                          .filter((g) => g.items.length)
-                          .map((g) => (
-                            <div key={g.label} className="flex flex-wrap items-center gap-1.5">
-                              <span className="w-12 text-xs text-muted-foreground">{g.label}</span>
-                              {g.items.map((x) => (
-                                <button key={x.id} type="button" aria-pressed={g.on(x.id)} onClick={() => g.set(x.id)} className={chip(g.on(x.id))}>
-                                  {x.label}
-                                </button>
-                              ))}
-                            </div>
-                          ))}
-                        <Button type="button" size="sm" variant="outline" className="self-start" disabled={busy} onClick={() => run(() => drawShotSheet(props.projectId, pick))}>
-                          Draw this shot&apos;s sheet
-                        </Button>
-                      </div>
-                    )}
+                    <span className="text-xs text-muted-foreground">{own ? "This shot's sheet, drawn by the last take from its pose, face and @handles" : "The next take draws this shot's sheet from its pose, face and @handles"}</span>
                     <SentLine projectId={props.projectId} beats={beats} expression={expression} locked={props.shot?.lockedCamera?.sentence} edited={line} onEdit={setLine} />
                   </div>
                 </div>
@@ -368,6 +362,30 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
                   <input type="checkbox" checked={fromKey} onChange={(e) => setFromKey(e.target.checked)} className="accent-primary" />
                   Start from the first keyframe (only when it shows this same character; otherwise its face wins)
                 </label>
+              )}
+              {character && props.sheet && (props.choices.expressions.length > 0 || props.choices.poses.length > 0 || props.choices.props.length > 0) && (
+                <div className="flex flex-col gap-1.5 border-t pt-2" role="group" aria-label="Draw this shot's sheet by hand">
+                  <span className="text-muted-foreground">Draw this shot&apos;s sheet by hand (the next take draws it again when its pose, face or @handles differ)</span>
+                  {[
+                    { label: "Face", items: props.choices.expressions, on: (id: string) => pick.expression === id, set: (id: string) => setPick((x) => ({ ...x, expression: x.expression === id ? undefined : id })) },
+                    { label: "Pose", items: props.choices.poses, on: (id: string) => pick.pose === id, set: (id: string) => setPick((x) => ({ ...x, pose: x.pose === id ? undefined : id })) },
+                    { label: "Props", items: props.choices.props, on: (id: string) => pick.props.includes(id), set: toggleProp },
+                  ]
+                    .filter((g) => g.items.length)
+                    .map((g) => (
+                      <div key={g.label} className="flex flex-wrap items-center gap-1.5">
+                        <span className="w-12 text-muted-foreground">{g.label}</span>
+                        {g.items.map((x) => (
+                          <button key={x.id} type="button" aria-pressed={g.on(x.id)} onClick={() => g.set(x.id)} className={chip(g.on(x.id))}>
+                            {x.label}
+                          </button>
+                        ))}
+                      </div>
+                    ))}
+                  <Button type="button" size="sm" variant="outline" className="self-start" disabled={busy} onClick={() => run(() => drawShotSheet(props.projectId, pick))}>
+                    Draw this shot&apos;s sheet
+                  </Button>
+                </div>
               )}
               {needsKeys && (
                 <label className="flex items-center gap-2 text-muted-foreground">
