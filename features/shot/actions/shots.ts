@@ -1,15 +1,18 @@
 "use server";
 
+import { existsSync } from "node:fs";
+import path from "node:path";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { DEFAULT_MOVE, MOVES, presetMove, SIZES, sizeMove, type CameraMove, type SizeId, type Subject, type Vec } from "@/lib/camera";
 import { currentFill, mainInShot, shotAssets } from "@/lib/progress";
-import { reelOrder } from "@/features/reel/clips";
+import { reelClips, reelOrder } from "@/features/reel/clips";
+import { clipVideo } from "@/features/reel/effects";
 import { DEFAULT_NEGATIVE } from "../graph";
 import { castNames, slug } from "../ingredients";
 import { seedShot } from "./continuity";
 import { SHOT_TYPES, sizeOf, suggestedKind } from "../state";
-import { allShots, getProject, reelTake, seamKey, SHOT_FIELDS, updateProject, type Join, type Project, type ShotData } from "@/lib/store";
+import { allShots, getProject, projectDir, reelTake, seamKey, SHOT_FIELDS, updateProject, type Join, type Project, type ShotData } from "@/lib/store";
 import type { ShotState } from "../components/shot-list";
 
 const done = (id: string) => {
@@ -183,13 +186,39 @@ export async function chainShots(id: string): Promise<{ nodes: ChainNode[]; link
     const ta = reelTake(a.shot);
     const tb = reelTake(b.shot);
     const starts = !!ta && b.seededFrom?.shot === a.id && b.seededFrom.take === a.shot!.picked;
-    const join = joins[i] ?? "cut";
+    const join = joins[i] ?? "fade"; // as the reel joins them (exportReel)
     return {
       from: a.id, to: b.id, frame: starts ? b.seededFrom!.frame : null, strip: ta?.strip ?? null, starts, join,
       seam: join !== "seam" || !ta || !tb ? null : p.reel?.seams?.[seamKey(ta.video, tb.video)] ? "ready" : "render",
     };
   });
   return { nodes, links };
+}
+
+// Play chain: the chosen takes in the reel's order as exportReel joins them (each with its effect in
+// use; drafts never play). join: how the clip before runs into this one; starts: this shot was
+// chained from that take's last frame (shown once: the player drops this clip's first frame);
+// seam: the bridge made for a seam join (null while it is still to render).
+export type ChainClip = { shot: string; letter: string; video: string; join: Join | null; starts: boolean; seam: string | null };
+export async function chainReel(id: string): Promise<ChainClip[]> {
+  const p = await getProject(id);
+  if (!p) throw new Error("Project not found.");
+  const shots = allShots(p);
+  const order = reelOrder(p);
+  const clips = reelClips(p).flatMap((c) => {
+    const s = shots.find((x) => x.id === c.shot);
+    return s && reelTake(s.shot) ? [{ ...c, s, video: clipVideo(id, c.video) }] : [];
+  });
+  return clips.map((c, i): ChainClip => {
+    const a = clips[i - 1];
+    const join = a ? (p.reel?.joins[i - 1] ?? "fade") : null;
+    const made = join === "seam" ? p.reel?.seams?.[seamKey(a.video, c.video)] : undefined;
+    return {
+      shot: c.shot, letter: String.fromCharCode(65 + Math.min(order.indexOf(c.shot), 25)), video: c.video, join,
+      starts: !!a && c.s.seededFrom?.shot === a.shot && c.s.seededFrom.take === a.s.shot!.picked,
+      seam: made && existsSync(path.join(projectDir(id), made.video)) ? made.video : null,
+    };
+  });
 }
 
 // + Chain next: a new shot right after the active one, same camera and kind, that starts on the

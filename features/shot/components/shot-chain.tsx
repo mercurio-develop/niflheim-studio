@@ -3,10 +3,11 @@
 import { memo, useEffect, useMemo, useState, useSyncExternalStore, useTransition } from "react";
 import { BaseEdge, EdgeLabelRenderer, getStraightPath, Handle, Position, ReactFlow, type Edge, type EdgeProps, type Node, type NodeProps } from "@xyflow/react";
 import "@xyflow/react/dist/base.css";
-import { Link2, Plus, Workflow } from "lucide-react";
+import { Link2, Play, Plus, Square, Workflow } from "lucide-react";
+import { JoinedPlayer, type JoinedClip } from "@/features/reel/components/joined-player";
 import { SIZES } from "@/lib/camera";
 import { cn } from "@/lib/utils";
-import { chainNext, chainShots, selectShot, type ChainLink, type ChainNode } from "../actions/shots";
+import { chainNext, chainReel, chainShots, selectShot, type ChainLink, type ChainNode } from "../actions/shots";
 import { State } from "./shot-list";
 
 // Chain on or off, kept across shots like Board (selecting a shot remounts the step).
@@ -126,6 +127,7 @@ const cache = new Map<string, { nodes: ChainNode[]; links: ChainLink[] }>();
 export function ShotChain(props: { projectId: string; version: string; locked?: boolean }) {
   const [chain, setChainData] = useState(() => cache.get(props.projectId) ?? { nodes: [], links: [] });
   const [error, setError] = useState<string | null>(null);
+  const [playing, setPlaying] = useState(false);
   const [pending, start] = useTransition();
   const busy = pending || !!props.locked;
   useEffect(() => {
@@ -153,7 +155,9 @@ export function ShotChain(props: { projectId: string; version: string; locked?: 
       <span className="flex items-center gap-1 font-mono text-xs text-muted-foreground">
         <Link2 className="size-3" />
         Chain · {chain.nodes.map((n) => n.letter).join(" → ")}
+        <PlayToggle on={playing} disabled={!chain.nodes.some((n) => n.state === "chosen")} onClick={() => setPlaying(!playing)} />
       </span>
+      {playing && <ChainPlay projectId={props.projectId} version={props.version} />}
       <div className="h-72 rounded-lg border bg-background">
         {nodes.length > 0 && (
           <ReactFlow
@@ -177,5 +181,45 @@ export function ShotChain(props: { projectId: string; version: string; locked?: 
       </div>
       {error && <p className="text-sm text-destructive">{error}</p>}
     </section>
+  );
+}
+
+function PlayToggle(props: { on: boolean; disabled: boolean; onClick: () => void }) {
+  return (
+    <button type="button" aria-pressed={props.on} disabled={props.disabled} onClick={props.onClick} title={props.disabled ? "Choose a take in a shot first" : "The chosen takes in chain order, joined as the reel joins them"} className={cn("ml-auto flex items-center gap-1 rounded-full border px-2.5 py-0.5 transition-colors hover:border-ring/60 hover:text-foreground disabled:opacity-50", props.on && "border-ring/60 text-foreground")}>
+      {props.on ? <Square className="size-3" /> : <Play className="size-3" />}
+      Play chain
+    </button>
+  );
+}
+
+const fileOf = (projectId: string) => (f: string) => `/api/files/${projectId}/${f}`;
+
+// Play chain: A, B, C's chosen takes back to back in one player (chainReel), each join as the reel
+// makes it; a seam not rendered yet plays as a cut until the reel is made.
+function ChainPlay(props: { projectId: string; version: string }) {
+  const [clips, setClips] = useState<JoinedClip[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    chainReel(props.projectId).then(
+      (c) => live && (setClips(c), setError(null)),
+      (e: Error) => live && setError(e.message),
+    );
+    return () => void (live = false);
+  }, [props.projectId, props.version]);
+  const file = useMemo(() => fileOf(props.projectId), [props.projectId]);
+  const toRender = clips?.filter((c) => c.join === "seam" && !c.seam).map((c) => c.letter) ?? [];
+  if (error) return <p className="text-sm text-destructive">{error}</p>;
+  if (!clips) return <p className="text-xs text-muted-foreground">Loading the takes…</p>;
+  if (!clips.length) return <p className="text-xs text-muted-foreground">Choose a take in a shot first.</p>;
+  return (
+    <div className="flex flex-col gap-1 md:max-w-2xl">
+      <JoinedPlayer clips={clips} file={file} />
+      <span className="font-mono text-[10px] text-muted-foreground">
+        {clips.map((c) => (c.join ? `${c.join === "seam" && !c.seam ? "cut" : c.join} ${c.letter}` : c.letter)).join(" · ")}
+        {toRender.length > 0 && ` · the seam before ${toRender.join(", ")} renders with the reel: a cut until then`}
+      </span>
+    </div>
   );
 }
