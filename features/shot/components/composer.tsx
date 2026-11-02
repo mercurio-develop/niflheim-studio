@@ -14,7 +14,8 @@ import { slug } from "../ingredients";
 
 // What the box can name. insert is what goes in the text: @handle for a scene asset with a picture
 // (resolveHandles sends its picture with the take and says its name), the plain name otherwise.
-export type Mention = { key: string; name: string; insert: string; kind: "cast" | "prop" | "place"; image?: string };
+// on is whether it is checked in Who (undefined: not a Who item, as the place).
+export type Mention = { key: string; name: string; insert: string; kind: "cast" | "prop" | "place"; image?: string; on?: boolean };
 const KIND_LABEL: Record<Mention["kind"], string> = { cast: "cast", prop: "prop", place: "place" };
 
 const escape = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -70,8 +71,9 @@ function MentionList(props: { options: Mention[]; at?: number; fileUrl: (f: stri
 
 // The What happens box: one sentence with a verb. Read, the names in it are chips (a click on one
 // swaps it for another of the same kind: who for who, prop for prop); a click elsewhere edits it,
-// where @ lists the cast, the props and the place.
-export function WhatHappens(props: { value: string; onValue: (v: string) => void; mentions: Mention[]; fileUrl: (f: string) => string; locked?: boolean; placeholder: string }) {
+// where @ lists the cast, the props and the place. Typing a name never checks it in Who: its chip
+// stays as Who has it, and only a pick (@ or a swap) says onPick, which puts it in.
+export function WhatHappens(props: { value: string; onValue: (v: string) => void; onPick?: (m: Mention) => void; mentions: Mention[]; fileUrl: (f: string) => string; locked?: boolean; placeholder: string }) {
   const [editing, setEditing] = useState(false);
   const [caret, setCaret] = useState(0);
   const [at, setAt] = useState(0);
@@ -86,6 +88,7 @@ export function WhatHappens(props: { value: string; onValue: (v: string) => void
     const start = caret - typed[0].length;
     const next = `${props.value.slice(0, start)}${m.insert} ${props.value.slice(caret)}`;
     props.onValue(next);
+    props.onPick?.(m);
     const to = start + m.insert.length + 1;
     setCaret(to);
     requestAnimationFrame(() => area.current?.setSelectionRange(to, to));
@@ -142,9 +145,9 @@ export function WhatHappens(props: { value: string; onValue: (v: string) => void
               type="button"
               aria-expanded={swap === i}
               disabled={props.locked}
-              title={`Swap ${p.m.name} for someone or something else`}
+              title={p.m.on === false ? `${p.m.name} is not in the shot: drag it onto Who, click it on the shelf, or pick it with @. A click here swaps it` : `Swap ${p.m.name} for someone or something else`}
               onClick={(e) => (e.stopPropagation(), setSwap(swap === i ? null : i))}
-              className={cn(chip(true), "mx-0.5 align-baseline")}
+              className={cn(chip(p.m.on !== false), "mx-0.5 align-baseline", p.m.on === false && "border-dashed")}
             >
               {p.m.name}
             </button>
@@ -153,7 +156,7 @@ export function WhatHappens(props: { value: string; onValue: (v: string) => void
                 label={`Swap ${p.m.name}`}
                 options={props.mentions.filter((m) => m.kind === p.m!.kind && m.key !== p.m!.key)}
                 fileUrl={props.fileUrl}
-                onPick={(m) => (props.onValue(props.value.slice(0, p.at) + m.insert + props.value.slice(p.at + p.text.length)), setSwap(null))}
+                onPick={(m) => (props.onValue(props.value.slice(0, p.at) + m.insert + props.value.slice(p.at + p.text.length)), props.onPick?.(m), setSwap(null))}
                 className="top-full left-0 mt-1"
               />
             )}

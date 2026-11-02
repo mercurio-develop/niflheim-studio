@@ -108,9 +108,9 @@ export function ShotRow(props: {
     ...props.cast.map((x): Mention => {
       const a = assets.find((y) => y.id === x.id);
       const pic = a?.image ? (a.kind === "character" ? (a.cutouts?.front ?? a.image) : (a.views?.front ?? a.image)) : undefined;
-      return { key: x.id, name: x.name, insert: a?.image ? `@${slug(a.name)}` : x.name, kind: a && a.kind !== "character" ? "prop" : "cast", image: pic };
+      return { key: x.id, name: x.name, insert: a?.image ? `@${slug(a.name)}` : x.name, kind: a && a.kind !== "character" ? "prop" : "cast", image: pic, on: x.on };
     }),
-    ...assets.filter((a) => a.image && !props.cast.some((x) => x.id === a.id)).map((a): Mention => ({ key: a.id, name: a.name, insert: `@${slug(a.name)}`, kind: a.kind === "character" ? "cast" : "prop", image: a.views?.front ?? a.image })),
+    ...assets.filter((a) => a.image && !props.cast.some((x) => x.id === a.id)).map((a): Mention => ({ key: a.id, name: a.name, insert: `@${slug(a.name)}`, kind: a.kind === "character" ? "cast" : "prop", image: a.views?.front ?? a.image, on: false })),
     { key: "place", name: "the place", insert: "the place", kind: "place" },
   ];
 
@@ -122,6 +122,7 @@ export function ShotRow(props: {
       <WhatHappens
         value={props.start}
         onValue={props.onStart}
+        onPick={(m) => m.on === false && props.cast.some((x) => x.id === m.key) && props.onCast(m.key, true)}
         mentions={mentions}
         fileUrl={props.fileUrl}
         locked={props.locked}
