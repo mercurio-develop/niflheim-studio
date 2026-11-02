@@ -8,7 +8,7 @@ import { LoadingDots } from "@/components/loading-dots";
 import { More } from "@/components/section";
 import { chip } from "@/features/scene/components/chip";
 import { CHARACTER_TEMPLATES } from "@/features/character/templates";
-import { STYLES } from "@/lib/styles";
+import { STYLES, type StyleId } from "@/lib/styles";
 import { startCharacter } from "../actions/start-character";
 
 const first = CHARACTER_TEMPLATES[0];
@@ -17,8 +17,8 @@ const COUNTS = [1, 2, 4, 6];
 // Screen one, Person: a sentence or a photo and one Generate. Before a project exists the photo
 // stays in the browser and goes up with the first Generate. Style and how many wait behind More.
 export function StartForm() {
-  const [prompt, setPrompt] = useState(first.prompt);
-  const [style, setStyle] = useState(first.style);
+  const [prompt, setPrompt] = useState<string>(first.prompt);
+  const [style, setStyle] = useState<StyleId>(first.style);
   const [count, setCount] = useState(4);
   const [reference, setReference] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);

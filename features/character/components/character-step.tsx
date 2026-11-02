@@ -10,7 +10,7 @@ import { ConceptSection } from "./concept-section";
 import { Editor } from "./editor";
 import { VoiceFields } from "./voice-fields";
 import { VersionsSidebar } from "./versions-sidebar";
-import { CharacterRoster, type RosterCard } from "./character-roster";
+import { CharacterRoster, NameField, type RosterCard } from "./character-roster";
 
 // One character's jobs under their plain keys: c1's are the unprefixed ones, another's are
 // "<cid>:<key>" (lib/store.ts charKey).
@@ -31,6 +31,20 @@ function completeOf(p: Project, cid: string) {
   return { image, t, fresh, accepted, complete: characterFresh(p, cid) };
 }
 
+// A short name for a character never named: the noun the prompt's first phrase ends on, before
+// its with/on/based-on details, past articles and describing words ("foxy ladi base on the picture"
+// -> "Ladi", "a small red dragon with stubby wings" -> "Dragon"). Proposed, never final: the user
+// keeps it or types their own.
+const LINK = /^(with|wearing|holding|carrying|in|on|of|who|that|which|based|base|from|and|at|by|for|like|as|is|are)$/i;
+const DESCRIBING = /^(a|an|the|this|that|my|small|big|tiny|little|large|huge|tall|short|old|young|cute|red|orange|yellow|green|blue|purple|pink|brown|black|white|gray|grey|golden|silver|dark|light|bright|happy|sad|angry|friendly|cartoon|stylized|chibi|realistic)$|(y|ish|ful|ous|ic|al|ed|ing|less|ive)$/i;
+export function proposeName(prompt: string) {
+  const words = prompt.toLowerCase().replace(/[^\p{L}\p{N}\s'-]+/gu, " ").split(/\s+/).filter(Boolean);
+  const cut = words.findIndex((w) => LINK.test(w));
+  const head = cut === -1 ? words.slice(0, 4) : words.slice(0, cut);
+  const noun = head.filter((w) => !DESCRIBING.test(w)).at(-1) ?? head.at(-1);
+  return noun ? (noun.charAt(0).toUpperCase() + noun.slice(1)).slice(0, 40) : "Character";
+}
+
 // The cast, each character a card; the selected one (cid, from ?c=) is open below with every
 // section, made through the same actions with its id. Next (to the Scene) waits on c1 only: the
 // others are optional extras for the stage.
@@ -49,7 +63,9 @@ export function CharacterStep({ project, cid = "c1" }: { project: Project; cid?:
     const views = tc ? Object.values(tc.views).filter((s) => s?.versions.length).length : 0;
     const summary = at === null ? "No concept picked yet" : [`v${at + 1}`, views ? `${views} views${done ? "" : " (not all)"}` : "no turnaround", d.poses?.length ? `${d.poses.length} poses` : "", d.mesh ? "3D" : ""].filter(Boolean).join(" · ");
     const running = Object.entries(jobsOf(project.jobs, ch.id)).some(([k, j]) => own(k) && j.status === "running");
-    return { id: ch.id, name: ch.name, image: pic ?? null, summary, done, running };
+    // c1 never named: its card proposes a short name instead of the prompt's first words.
+    const proposed = ch.id === "c1" && !project.characterName?.trim();
+    return { id: ch.id, name: proposed ? proposeName(project.character.prompt ?? "") : ch.name, proposed, image: pic ?? null, summary, done, running };
   });
   // The history only waits for the jobs that add a character version (each makes its result the
   // current one); a turnaround, a 3D model or a Scene job leaves it free to browse.
@@ -90,6 +106,11 @@ export function CharacterStep({ project, cid = "c1" }: { project: Project; cid?:
             <span className="font-mono text-xs text-muted-foreground">01 · Person</span>
             <h1 className="text-2xl font-semibold tracking-tight">Make your characters</h1>
           </div>
+
+          {(() => {
+            const open = cards.find((x) => x.id === cid) ?? cards[0];
+            return <NameField key={`${open.id}:${open.name}:${open.proposed ? 1 : 0}`} projectId={project.id} cid={open.id} name={open.name} proposed={open.proposed} />;
+          })()}
 
           <CharacterRoster projectId={project.id} selected={cid} cards={cards} />
 
@@ -160,7 +181,7 @@ export function CharacterStep({ project, cid = "c1" }: { project: Project; cid?:
       </div>
       <NextBar
         summary={!v1 ? `Pick a concept for ${cards[0].name} to continue` : <><span className="font-mono text-xs">v{c1.current! + 1}</span> · {v1.label}{complete ? " · every side and the sheet" : ""}</>}
-        next={{ label: "Place", disabled: !v1 || !!ownJob, hint, onNext: finishCharacter.bind(null, project.id) }}
+        next={{ label: "Place", disabled: !v1 || !!ownJob, hint, onNext: finishCharacter.bind(null, project.id, "c1", cards[0].proposed ? cards[0].name : undefined) }}
       />
     </>
   );

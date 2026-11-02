@@ -102,3 +102,23 @@ export function fillPlace(user: string) {
   const p = composeSetPrompt(user, "painterly");
   return `${p.place}${p.mood ? `, ${p.mood}` : ""}`;
 }
+
+// Photo and framing words a set prompt may carry ("Interior photograph of …", "Wide establishing
+// shot."). A take says its own framing, and outside the photo style "photograph" turns LTX
+// photographic, so the place a take gets keeps neither.
+const PHOTO_WORDS = /\b(photo-?realistic|photorealism|photographs?|photography|photos?|35 ?mm|dslr|snapshot)\b/gi;
+const FRAMING = /\b((extreme |very )?(wide|long|medium|mid|close|full|establishing|aerial|overhead|low-angle|high-angle|tracking)( establishing)? (shot|view)|close-?up|establishing shot)\b/i;
+
+// For a take (features/shot): the composed place (fillPlace), without photo words unless the
+// style is photo and without framing sentences, and the set's style phrase to close the take.
+export function shotPlace(user: string, style: string) {
+  const phrase = (SET_STYLES[style as StyleId] ?? SET_STYLES.painterly).phrase;
+  if (!user.trim()) return { place: "", phrase };
+  // fillPlace adds the mood after a closing full stop ("… counter., rain"): it is said as its own sentence.
+  const said = fillPlace(user).replace(/\.\s*,\s*(\w)/g, (_, c: string) => `. ${c.toUpperCase()}`);
+  const sentences = said.split(/(?<=[.!?])\s+/).filter((s) => !FRAMING.test(s));
+  let place = sentences.join(" ");
+  if (style !== "photo") place = place.replace(PHOTO_WORDS, "");
+  place = place.replace(/\s{2,}/g, " ").replace(/\s+([,.])/g, "$1").replace(/^[\s,.]+|[\s,.]+$/g, "");
+  return { place, phrase };
+}

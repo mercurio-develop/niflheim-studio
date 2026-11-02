@@ -10,10 +10,62 @@ import { Textarea } from "@/components/ui/textarea";
 import { FadeImage } from "@/components/fade-image";
 import { LoadingDots } from "@/components/loading-dots";
 import { cn } from "@/lib/utils";
-import { addCharacter, deleteCharacter } from "../actions/character";
+import { addCharacter, deleteCharacter, renameCharacter } from "../actions/character";
+
+// The character's name, said by every take prompt instead of the words it was made from.
+// proposed: c1 was never named, so name holds a short one from its prompt (proposeName) and
+// Save keeps it as is.
+export function NameField({ projectId, cid, name, proposed = false, compact = false }: { projectId: string; cid: string; name: string; proposed?: boolean; compact?: boolean }) {
+  const [value, setValue] = useState(name);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  const changed = value.trim() !== name || proposed;
+  const save = () =>
+    start(async () => {
+      try {
+        await renameCharacter(projectId, cid, value);
+        setError(null);
+      } catch (e) {
+        setError((e as Error).message);
+      }
+    });
+
+  return (
+    <form
+      className={cn("flex flex-col gap-1", compact && "px-2 pt-1.5")}
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (changed && value.trim()) save();
+      }}
+    >
+      <div className="flex items-center gap-2">
+        <Input
+          aria-label="Character name"
+          autoComplete="off"
+          data-1p-ignore
+          data-lpignore="true"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          placeholder="Name: Foxy"
+          maxLength={40}
+          disabled={pending}
+          className={cn(compact ? "h-7 px-1.5 text-sm font-medium" : "max-w-xs")}
+        />
+        {(changed || !compact) && (
+          <Button type="submit" size="sm" variant={compact ? "ghost" : "default"} disabled={pending || !changed || !value.trim()}>
+            {pending ? <LoadingDots /> : <Check data-icon="inline-start" />}
+            {compact ? null : "Save"}
+          </Button>
+        )}
+      </div>
+      {!compact && <p className="text-xs text-muted-foreground">{proposed ? "Proposed from the prompt: keep it or give your own. " : ""}Every take prompt says this name, not the words the character was made from.</p>}
+      {error && <p className="text-xs text-destructive">{error}</p>}
+    </form>
+  );
+}
 
 // summary: how far the character got (version, views, poses, 3D); done: every side painted.
-export type RosterCard = { id: string; name: string; image: string | null; summary: string; done: boolean; running: boolean };
+export type RosterCard = { id: string; name: string; proposed?: boolean; image: string | null; summary: string; done: boolean; running: boolean };
 
 // The project's characters as cards. The selected one is open below; the others fold to their
 // card (picture, name, what is made). + Add character starts the next one with its own prompt.
@@ -66,12 +118,19 @@ export function CharacterRoster(props: { projectId: string; selected: string; ca
                     <UserRound className="size-8" />
                   </div>
                 )}
-                <span className="flex items-center gap-1.5 px-2 pt-1.5 text-sm font-medium">
-                  <span className="truncate">{c.name}</span>
-                  {c.done && <Check className="size-3.5 shrink-0 text-primary" aria-label="Every side painted" />}
-                  {c.running && <LoadingDots />}
-                </span>
-                <span className="truncate px-2 pb-1.5 font-mono text-[11px] text-muted-foreground">{c.id === "c1" ? "Main · " : ""}{c.summary}</span>
+                {!open && (
+                  <span className="flex items-center gap-1.5 px-2 pt-1.5 text-sm font-medium">
+                    <span className="truncate">{c.name}</span>
+                    {c.done && <Check className="size-3.5 shrink-0 text-primary" aria-label="Every side painted" />}
+                    {c.running && <LoadingDots />}
+                  </span>
+                )}
+              </Link>
+              {/* The open card's name is a field: renamed here, every take prompt says it. */}
+              {open && <NameField key={`${c.id}:${c.name}:${c.proposed ? 1 : 0}`} projectId={props.projectId} cid={c.id} name={c.name} proposed={c.proposed} compact />}
+              <Link href={href(c.id)} tabIndex={-1} className="block truncate px-2 pb-1.5 font-mono text-[11px] text-muted-foreground" scroll={false}>
+                {c.id === "c1" ? "Main · " : ""}
+                {c.summary}
               </Link>
               {c.id !== "c1" && (
                 <button

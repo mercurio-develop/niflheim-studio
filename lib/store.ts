@@ -59,7 +59,13 @@ export type SetData = {
   count?: number; // how many options one Paint makes (2 or 4)
   image?: string; // the chosen painting
   stage?: { image: string; mesh: string; depth: string; fill?: StageFill };
+  edit?: SetEdit;
 };
+
+// The set editor's history (features/scene/actions/set-edit.ts): base is the painting it was
+// opened on, versions each edit's result, newest last (each also in options and paintings, so the
+// old picture stays one pick away). parts: masks found on the newest version (SAM 3), by name.
+export type SetEdit = { base: string; versions: { image: string; label: string }[]; parts?: Record<string, string> };
 
 // camera: the painting's camera in the levelled stage (floor at y = 0, metres); fills made before
 // the floor step (2026-10-27) have none and are shown as they were.
@@ -139,7 +145,13 @@ export type Keyframes = { frames: number[]; raw: string[]; keys: (string | null)
 // draft: a fast look at half size and about half the frames (seed and prompt kept for Shoot full);
 // never picked, never in the reel.
 export type TakeScore = { travel: number; popins: number; worst: number };
-export type Take = { video: string; action: string; seed: number; frames: number; keys: string; seconds: number; at: string; score?: TakeScore; prompt?: string; kind?: ShotKind; layout?: boolean; strip?: string; setup?: TakeSetup; draft?: boolean }; // strip: frames 0, 30, 60, 90, 120 side by side
+export type Take = { video: string; action: string; seed: number; frames: number; keys: string; seconds: number; at: string; score?: TakeScore; prompt?: string; kind?: ShotKind; layout?: boolean; strip?: string; setup?: TakeSetup; draft?: boolean; guide?: TakeGuide; stageOff?: StageOff }; // strip: frames 0, 30, 60, 90, 120 side by side
+// guide: what the take was sent with: the sheet alone, the sheet and Key 1, the clay clip (Layout-to-Render,
+// with Key 1) or every key; older takes have none and read it from kind and layout. stageOff: why a
+// Character take left Key 1 out though the shot has a stage (a moving shot, keys missing or out of
+// date, or Start from the first frame unticked).
+export type TakeGuide = "sheet" | "sheet+key1" | "layout" | "keys";
+export type StageOff = "moving" | "keys" | "off";
 // What a take was made from, as you set it (shown as what changed since the take before).
 export type TakeSetup = { in: string[]; subject?: string; expression?: string; beats: { start: string; then?: string; end?: string }; kind: ShotKind; move: string; seconds: number };
 // beats: what happens first, then, and by the end (action joins them, for older readers).
