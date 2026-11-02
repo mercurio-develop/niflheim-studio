@@ -108,7 +108,7 @@ function Continue(props: { projectId: string; from: string; hasTake: boolean; se
         <>
           <FadeImage src={`/api/files/${props.projectId}/${s.frame}`} alt={`Last frame of ${props.from}`} className="aspect-[768/448] w-24 rounded-sm border object-cover" />
           <p className="min-w-0 flex-1 text-sm">
-            Continues {props.from}, take {s.take + 1}: key 1 is its last frame. <span className="text-muted-foreground">Make the keyframes to use it.</span>
+            Continues {props.from}, take {s.take + 1}: key 1 is its last frame. <span className="text-muted-foreground">Shot paints the frames from it.</span>
           </p>
           <Button size="sm" variant="ghost" disabled={pending || props.busy} onClick={() => act(() => stopContinuing(props.projectId))}>
             <Link2Off data-icon="inline-start" />

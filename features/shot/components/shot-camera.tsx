@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { CameraPath } from "@/features/scene/components/camera-path";
@@ -42,9 +42,12 @@ const BEATS = [
 ] as const;
 type BeatId = (typeof BEATS)[number]["id"];
 // shot is the one Shot button of the shot, kept by the shot page and worn by the picture.
-export type ShotState = { label: string; busy: boolean; disabled: boolean; title: string; onShot: () => void };
+// count is how many takes one Shot makes, picked right beside it; cost says how long they take.
+export type ShotState = { label: string; busy: boolean; disabled: boolean; title: string; onShot: () => void; count: number; onCount: (n: number) => void; cost: string };
 // face is the shot row's Face picker, kept by the shot page (the expression is the take's).
-export const ShotFrameContext = createContext<{ beats: Record<BeatId, string>; advanced?: boolean; setBeat: (id: BeatId, v: string) => void; shot: ShotState; face?: React.ReactNode } | null>(null);
+// advanced is the shot's one Advanced fold: the three beats, the camera's More, Fly, moments and
+// Shoot the pair here; onAdvanced opens or closes it from the picture.
+export const ShotFrameContext = createContext<{ beats: Record<BeatId, string>; advanced?: boolean; onAdvanced?: (open: boolean) => void; setBeat: (id: BeatId, v: string) => void; shot: ShotState; face?: React.ReactNode } | null>(null);
 
 // The strip on the picture: start pose, the three lines, end pose. A line edits in place and frames
 // the end it belongs to (the first line the start, the last the end; the middle keeps the end shown).
@@ -149,8 +152,19 @@ export function ShotCamera(props: { projectId: string; set: SetData | null; plac
   const ready = !!cam?.floor && !!pl?.at;
   const [move, setMove] = useState<CameraMove>(props.camera ? { ...props.camera, seconds: Math.min(5, props.camera.seconds) } : DEFAULT_MOVE);
   const [overview, setOverview] = useState(false);
-  // The expert controls (More): open by itself when the shot already uses moments.
-  const [more, setMore] = useState(!!props.camera?.moments?.length);
+  // The expert controls (More) are the shot's Advanced fold when the shot page holds one; it opens by
+  // itself when the shot already uses moments.
+  const frameCtx = useContext(ShotFrameContext);
+  const inFrame = !!frameCtx;
+  const [ownMore, setOwnMore] = useState(!!props.camera?.moments?.length);
+  const more = frameCtx ? !!frameCtx.advanced : ownMore;
+  const setMore = (on: boolean) => (frameCtx?.onAdvanced ? frameCtx.onAdvanced(on) : setOwnMore(on));
+  const openFold = frameCtx?.onAdvanced;
+  const hasMoments = !!props.camera?.moments?.length;
+  useEffect(() => {
+    if (hasMoments) openFold?.(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [playing, setPlaying] = useState(false);
   const live = useRef<Vec | null>(null); // where the character stands this frame, when they walk
   const setLive = useCallback((at: Vec | null) => void (live.current = at), []);
@@ -178,6 +192,15 @@ export function ShotCamera(props: { projectId: string; set: SetData | null; plac
   const ms = momentsOf(move);
   const n = frameCount(move.seconds);
   const [sel, setSel] = useState<number | null>(null);
+  // The fold closed (here or on the shot row): leave Fly and the picked moment.
+  const [wasMore, setWasMore] = useState(more);
+  if (wasMore !== more) {
+    setWasMore(more);
+    if (!more) {
+      setFree(false);
+      setSel(null);
+    }
+  }
   const moment = sel !== null ? ms[sel] ?? null : null;
   const [end, setEnd] = useState<0 | 1>(0); // the end the picture shows when no moment is picked
   const frame = moment?.frame ?? (end ? n - 1 : 0);
@@ -230,8 +253,6 @@ export function ShotCamera(props: { projectId: string; set: SetData | null; plac
   const posed =
     overview || free || playing ? undefined : sel !== null && moment?.camera ? { position: moment.camera.from, target: moment.camera.look, n: sel } : first ? { position: first.position, target: first.target, n: -1 - end } : undefined;
 
-  const frameCtx = useContext(ShotFrameContext);
-  const inFrame = !!frameCtx;
   // The layout pair (actions/layout.ts shotPair): this sentence once with the keys and the clay
   // clip, once with the move in words only. The server says what is missing; it needs today's clip.
   const [pairing, setPairing] = useState(false);
@@ -284,7 +305,7 @@ export function ShotCamera(props: { projectId: string; set: SetData | null; plac
         />
       </StageViewer>
       <ViewSwitch overview={overview} onOverview={view} home="Through the lens" />
-      {(more || free) && <button
+      {more && <button
         type="button"
         aria-pressed={free}
         onClick={() => (setPlaying(false), setOverview(false), setFree(!free))}
@@ -312,16 +333,23 @@ export function ShotCamera(props: { projectId: string; set: SetData | null; plac
           if (p && ready) pick({ ...presetMove(cam!, { at: pl!.at!, height: pl!.height, turn: pl!.turn }, p, side), subject: move.subject, pose: move.pose, focus: move.focus });
         }}
         more={more}
-        onMore={(on) => (setMore(on), on || (setFree(false), setSel(null)))}
+        onMore={setMore}
         extra={
           frameCtx && (
             <>
+              <select aria-label="How many takes" value={frameCtx.shot.count} disabled={frameCtx.shot.busy} onChange={(e) => frameCtx.shot.onCount(Number(e.target.value))} title={frameCtx.shot.cost} className="h-8 rounded-md border bg-background px-2 text-xs">
+                {[1, 2, 3, 4].map((n) => (
+                  <option key={n} value={n}>
+                    {n} take{n === 1 ? "" : "s"}
+                  </option>
+                ))}
+              </select>
               <Button size="sm" disabled={frameCtx.shot.disabled} onClick={frameCtx.shot.onShot} title={frameCtx.shot.title}>
                 {frameCtx.shot.busy ? <LoadingDots /> : <Clapperboard data-icon="inline-start" />}
                 {frameCtx.shot.label}
               </Button>
               {more && (
-                <Button variant="ghost" size="sm" disabled={pairing || frameCtx.shot.busy || frameCtx.beats.start.trim().length < 3} onClick={pair} title="Shoot this sentence twice with one seed: with the keys and the clay clip, and with the move in words only">
+                <Button variant="ghost" size="sm" disabled={pairing || frameCtx.shot.busy || frameCtx.beats.start.trim().length < 3} onClick={pair} title="Shoot this sentence twice with one seed: with the frames and the camera guide, and with the move in words only">
                   {pairing ? <LoadingDots /> : <Clapperboard data-icon="inline-start" />}
                   Shoot the pair
                 </Button>
@@ -355,7 +383,7 @@ export function ShotCamera(props: { projectId: string; set: SetData | null; plac
                 {frameCtx?.face}
               </div>
             )}
-            {(more || ms.length > 0) && <MomentsBar
+            {more && <MomentsBar
               moments={ms}
               frames={n}
               picked={sel}

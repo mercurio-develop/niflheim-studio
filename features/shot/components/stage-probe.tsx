@@ -21,13 +21,13 @@ export async function probeRecords(
 ): Promise<ProbeRecord[]> {
   const root = projectDir(projectId);
   const wanted: Omit<ProbeRecord, "full" | "blocked">[] = [];
-  if (shot.layout) wanted.push({ role: "clay", label: "Clay clip", path: shot.layout.clip });
+  if (shot.layout) wanted.push({ role: "clay", label: "Camera guide", path: shot.layout.clip });
   const k = shot.keyframes;
   k?.keys.forEach((key, i) => {
-    if (key) wanted.push({ role: "key", label: `Keyframe at frame ${k.frames[i]}`, path: key });
+    if (key) wanted.push({ role: "key", label: `Frame ${k.frames[i]}`, path: key });
   });
   const take = [...(shot.shot?.takes ?? [])].reverse().find((t) => t.layout);
-  if (take) wanted.push({ role: "take", label: "Layout take", path: take.video });
+  if (take) wanted.push({ role: "take", label: "Guided take", path: take.video });
   return Promise.all(
     wanted.map(async (w) => {
       const abs = path.resolve(root, w.path);
