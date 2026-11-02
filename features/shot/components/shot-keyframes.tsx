@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore, useTransition } from "react";
 import { KeyCapture } from "@/features/scene/components/key-capture";
 import { saveCamera } from "@/features/scene/actions/camera";
 import { Link2, Link2Off } from "lucide-react";
@@ -92,6 +92,10 @@ export function ShotKeyframes(props: { projectId: string; set: SetData | null; p
 export type Capturer = { keysCurrent: boolean; clayCurrent: boolean; capture: (what: "keys" | "clay") => Promise<Blob[]> };
 let capturer: Capturer | null = null;
 export const shotCapturer = () => capturer;
+// Whether the stage can draw them now, for Shoot's Missing line (shot-step.tsx): it comes and goes with this panel.
+const heard = new Set<() => void>();
+const listen = (f: () => void) => (heard.add(f), () => void heard.delete(f));
+export const useCanCapture = () => useSyncExternalStore(listen, () => !!capturer, () => false);
 
 function ShotCapturer(props: { projectId: string; move: CameraMove; base: Omit<React.ComponentProps<typeof KeyCapture>, "projectId" | "poses" | "onDone" | "onError" | "clay" | "onFrame">; keys: React.ComponentProps<typeof KeyCapture>["poses"]; clay: React.ComponentProps<typeof KeyCapture>["poses"]; keysCurrent: boolean; clayCurrent: boolean }) {
   const [job, setJob] = useState<{ what: "keys" | "clay"; resolve: (b: Blob[]) => void; reject: (e: Error) => void } | null>(null);
@@ -106,7 +110,11 @@ function ShotCapturer(props: { projectId: string; move: CameraMove; base: Omit<R
         return new Promise((resolve, reject) => setJob({ what, resolve, reject }));
       },
     };
-    return () => void (capturer = null);
+    heard.forEach((f) => f());
+    return () => {
+      capturer = null;
+      heard.forEach((f) => f());
+    };
   }, [props.keysCurrent, props.clayCurrent, projectId, move]);
   if (!job) return null;
   const end = () => setJob(null);

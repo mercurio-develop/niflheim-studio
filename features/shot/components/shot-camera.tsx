@@ -43,7 +43,8 @@ const BEATS = [
 type BeatId = (typeof BEATS)[number]["id"];
 // shot is the one Shot button of the shot, kept by the shot page and worn by the picture.
 // count is how many takes one Shot makes, picked right beside it; cost says how long they take.
-export type ShotState = { label: string; busy: boolean; disabled: boolean; title: string; onShot: () => void; onDraft: () => void; draftTitle: string; count: number; onCount: (n: number) => void; cost: string };
+// missing is the one line of what it still needs (state.ts shootMissing); it locks the button.
+export type ShotState = { label: string; busy: boolean; disabled: boolean; missing?: string | null; title: string; onShot: () => void; onDraft: () => void; draftTitle: string; count: number; onCount: (n: number) => void; cost: string };
 // advanced is the shot's one Advanced fold: the three beats, the camera's More, Fly, moments and
 // Shoot the pair here; onAdvanced opens or closes it from the picture.
 // onCamera hands the composer (shot-row.tsx) what only the picture holds: the shot's assets for its
@@ -372,6 +373,11 @@ export function ShotCamera(props: { projectId: string; set: SetData | null; plac
                   {pairing ? <LoadingDots /> : <Clapperboard data-icon="inline-start" />}
                   Shoot the pair
                 </Button>
+              )}
+              {frameCtx.shot.missing && !frameCtx.shot.busy && (
+                <span role="status" className="flex h-8 items-center rounded-md border bg-background/80 px-2 text-xs text-muted-foreground backdrop-blur">
+                  {frameCtx.shot.missing}
+                </span>
               )}
               {pairError && <span className="text-xs text-destructive">{pairError}</span>}
             </>

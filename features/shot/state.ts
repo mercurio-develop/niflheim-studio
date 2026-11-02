@@ -83,3 +83,16 @@ export const SHOT_TYPES: (ShotPreset & { label: string; line: string; kind: Shot
 // The shot's size (lib/camera.ts SIZES), for the shot row: the one it was set from, else the one
 // its framing reads as; none for the painting's view, first person or a free camera.
 export const sizeOf = (m?: CameraMove | null): SizeId | undefined => m?.size ?? SIZES.find((x) => x.id === m?.framing)?.id;
+
+// What Shoot still needs, as its one Missing line (shot-step.tsx), or null when it can shoot. A
+// character take from key 1 needs that key painted or the stage there to draw it; a camera take
+// needs the keys or the clay clip, both drawn from the stage. Shoot is locked on it: no take is
+// quietly shot from words or the sheet alone in its place.
+export function shootMissing(x: { kind: ShotKind; fromKey: boolean; keysReady: boolean; canDraw: boolean; action: string; sheet: boolean; anyoneIn: boolean }): string | null {
+  const needs: string[] = [];
+  if (x.action.trim().length < 3) needs.push("what happens");
+  if (!x.anyoneIn) needs.push("someone in the shot");
+  if (x.kind === "character" && !x.sheet) needs.push("the character's sheet");
+  if (!x.keysReady && !x.canDraw && (x.kind === "camera" || x.fromKey)) needs.push(x.kind === "camera" ? "the keys or the clay clip from the stage" : "key 1 from the stage");
+  return needs.length ? `Missing: ${needs.join(", ")}` : null;
+}

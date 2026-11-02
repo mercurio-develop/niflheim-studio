@@ -12,8 +12,8 @@ import { RecordLine } from "@/features/wizard/components/job-status";
 import type { Job, Join, Keyframes, Shot, ShotKind, StageOff, Take, TakeGuide, TakeSetup } from "@/lib/store";
 import { goodTake } from "@/lib/score";
 import { addExpression, cancelShot, chainSegments, deleteTake, oneShot as oneShotAction, removeExpression, saveBeats, saveLine, inShotNames, setInShot, setShotKind } from "../actions/shot";
-import { clayFrameMax } from "../state";
-import { shotCapturer } from "./shot-keyframes";
+import { clayFrameMax, shootMissing } from "../state";
+import { shotCapturer, useCanCapture } from "./shot-keyframes";
 import { drawShotSheet, paintedFaces } from "../actions/sheet";
 import { chip } from "@/features/scene/components/chip";
 import { ShotList, type ShotListRow } from "./shot-list";
@@ -149,7 +149,9 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
   const expected = Math.round(25 + seconds * 18);
   // Out-of-date keys are drawn and painted by Generate itself; a sheet take needs a sheet.
   const needsKeys = !character || fromKey;
-  const canGenerate = !busy && !props.keysRunning && beats.start.trim().length >= 3 && (!character || !!props.sheet) && inShot.some((x) => x.on);
+  const canDraw = useCanCapture();
+  const missing = shootMissing({ kind, fromKey, keysReady: props.ready, canDraw, action: beats.start, sheet: !!props.sheet, anyoneIn: inShot.some((x) => x.on) });
+  const canGenerate = !busy && !props.keysRunning && !missing;
   const last = takes.at(-1);
   const now: TakeSetup = { in: inShot.filter((x) => x.on).map((x) => x.name), subject: inShot.find((x) => x.id === subject)?.name, expression: expression || undefined, beats: { start: beats.start, then: beats.then || undefined, end: beats.end || undefined }, kind, move: props.move, seconds: Math.round(props.seconds * 10) / 10 };
   const pendingChanges = last?.setup ? changes(last.setup, now) : [];
@@ -218,7 +220,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
     advanced,
     onAdvanced: setAdvanced,
     setBeat: (id: "start" | "then" | "end", v: string) => setBeats((b) => ({ ...b, [id]: v })),
-    shot: { label: phase ?? (running ? "Shooting…" : keysFirst && needsKeys && !props.ready ? "Paint frames" : "Shot"), busy: (pending && !running) || !!phase, disabled: !canGenerate, title: `Draws and paints what is out of date (the frames, the camera guide), then shoots the takes: ${cost}`, onShot: () => generate(count), onDraft: () => generate(1, undefined, true), draftTitle: `One quick take at half size and about half the frames, to check the move before the full render; Shoot full on its card reruns it at 768x448 with the same seed`, count, onCount: setCount, cost },
+    shot: { label: phase ?? (running ? "Shooting…" : keysFirst && needsKeys && !props.ready ? "Paint frames" : "Shot"), busy: (pending && !running) || !!phase, disabled: !canGenerate, missing, title: missing ?? `Draws and paints what is out of date (the frames, the camera guide), then shoots the takes: ${cost}`, onShot: () => generate(count), onDraft: () => generate(1, undefined, true), draftTitle: `One quick take at half size and about half the frames, to check the move before the full render; Shoot full on its card reruns it at 768x448 with the same seed`, count, onCount: setCount, cost },
     onCamera: setCamera,
   };
 
@@ -391,6 +393,8 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
           <fieldset disabled={locked} className="contents" title={locked ? "The frames are being painted from these settings" : undefined}>
             <ShotFrameContext.Provider value={frameValue}>{props.cameraPanel}</ShotFrameContext.Provider>
           </fieldset>
+          {/* Narrow, the picture's bar clips Shoot's Missing line: said again under it. */}
+          {missing && !busy && <p role="status" className="-mt-2 text-xs text-muted-foreground sm:hidden">{missing}</p>}
           {/* The key strip under the player: the shot's keys on its timeline (key-strip.tsx). */}
           <div id="keyframes" className="flex scroll-mt-6 flex-col gap-2">
             {character && !fromKey && <p className="text-xs text-muted-foreground">Not needed: the character&apos;s sheet guides this shot. Tick “Start from the first frame” in Optional details, Guide, to use key 1.</p>}
