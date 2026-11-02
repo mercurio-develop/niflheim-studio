@@ -152,7 +152,10 @@ export type ShotSheet = { expression?: string; pose?: string; props: string[]; d
 // pickedBy: One Shoot picked the steadiest take (auto), or you did.
 // off: who and what on the stage is left out of this shot ("main": the main character); subject:
 // the placed asset the shot is about while the main character is out.
-export type Shot = { action: string; beats?: { start: string; then?: string; end?: string }; negative: string; takes: Take[]; picked?: number; pickedBy?: "auto" | "you"; off?: string[]; subject?: string; kind?: ShotKind; expression?: string; sheet?: ShotSheet };
+export type Shot = { action: string; beats?: { start: string; then?: string; end?: string }; negative: string; takes: Take[]; picked?: number; pickedBy?: "auto" | "you"; off?: string[]; subject?: string; kind?: ShotKind; expression?: string; sheet?: ShotSheet; lockedCamera?: LockedCamera };
+// lockedCamera: the camera line of a take that worked, kept for the shot's next takes (only the action
+// changes). sentence: the camera words from that take's prompt; move: its setup move; take: its index.
+export type LockedCamera = { sentence: string; move: string; take: number };
 
 // One shot of the scene: its name, and (while not active) its move, render, keyframes and takes.
 export type ShotRef = { id: string; name: string };
@@ -189,7 +192,7 @@ export type Autopilot = { plan: AutopilotShot[]; join: Join; steps: AutopilotSte
 // A project holds several characters. The first ("c1") is the top-level character, turnaround,
 // assets, poses and mesh, as projects always had; the others ("c2", "c3", ...) are cast members
 // with the same fields, so old projects load unchanged.
-export type CharacterData = Pick<Project, "character" | "turnaround" | "assets" | "poses" | "mesh" | "sheet">;
+export type CharacterData = Pick<Project, "character" | "turnaround" | "assets" | "poses" | "mesh" | "sheet" | "manner" | "voice">;
 export type CastMember = { id: string; name: string } & CharacterData;
 export const CID = /^c[0-9]{1,3}$/;
 
@@ -243,7 +246,9 @@ export type Project = {
   poses?: CharacterPose[]; // the character in other poses (running, angry), for shots to swap in
   mesh?: Mesh; // the character in 3D, made from the turnaround views
   sheet?: CharacterSheet; // the pictures of the Ingredients reference sheet (features/turnaround/actions/sheet.ts)
-  // character .. mesh above are the first character ("c1"); every other one lives in cast.
+  manner?: string; // how the character acts and speaks, in words (a take's audio follows it)
+  voice?: string; // what the character sounds like, in words
+  // character .. voice above are the first character ("c1"); every other one lives in cast.
   characterName?: string; // c1's own name once renamed; otherwise read from its prompt
   cast?: CastMember[];
   expressions?: string[]; // said in words for a take, added on Shots and shared by every shot
@@ -352,4 +357,13 @@ export function updateProject(id: string, fn: (p: Project) => void): Promise<Pro
   });
   locks.set(id, next.catch(() => {}));
   return next;
+}
+
+// Lock the camera line of a take on the active shot; lockCamera(id, null) unlocks and clears it.
+export function lockCamera(id: string, lock: LockedCamera | null): Promise<Project> {
+  return updateProject(id, (p) => {
+    if (!p.shot) throw new Error("no shot");
+    if (lock) p.shot.lockedCamera = lock;
+    else delete p.shot.lockedCamera;
+  });
 }

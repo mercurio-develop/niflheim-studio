@@ -75,8 +75,9 @@ function shotPrompt(p: Project, b: Beats) {
   const m = p.camera;
   const pov = m?.framing === "pov";
   const clean = (x?: string) => x?.trim().replace(/[.\s]+$/, "");
+  const locked = p.shot?.lockedCamera?.sentence; // a take's camera line, kept: only the action changes
   const lines = [
-    `${FRAMING_WORDS[m?.framing ?? "painting"]}${p.set?.prompt ? ` of ${clean(p.set.prompt)}` : ""}.`,
+    locked ?? `${FRAMING_WORDS[m?.framing ?? "painting"]}${p.set?.prompt ? ` of ${clean(p.set.prompt)}` : ""}.`,
     pov ? `Seen through the eyes of ${clean(p.character.prompt)}, who ${clean(b.start)}.` : `${capital(clean(p.character.prompt)!)} ${clean(b.start)}.`,
     cast(p) ? `Also in the scene: ${cast(p)}.` : "",
     m?.walk ? "They walk steadily across the ground." : "",
@@ -85,10 +86,18 @@ function shotPrompt(p: Project, b: Beats) {
     clean(b.then) ? `The character ${clean(b.then)}.` : "",
     clean(b.end) ? `A moment later, the character ${clean(b.end)}.` : "",
     keysPhrase(p),
+    voicePhrase(p),
     `One continuous take with no cuts, ${style}, consistent art style.`,
     focusPhrase(m),
   ];
   return lines.filter(Boolean).join(" ");
+}
+// How they act and sound, said once per take; the look is left to the pictures, not repeated in words.
+function voicePhrase(p: Project) {
+  const say = (x?: string) => x?.trim().replace(/[.\s]+$/, "");
+  const manner = say(p.manner);
+  const voice = say(p.voice);
+  return [manner ? `Their manner: ${manner}.` : "", voice ? `Their voice: ${voice}.` : "", "Their appearance comes from the reference pictures."].filter(Boolean).join(" ");
 }
 // The cast members and objects (props) the shot's keys can see, by name and description. One out
 // of frame is left unsaid: named, LTX paints it in between the keys and it fades out at the next one.
@@ -249,7 +258,9 @@ async function shoot(id: string, input: ReturnType<typeof Input.parse>, wait: bo
   // A character take is the sheet's trained length, from the sheet alone or from the first key too
   // (only when that key shows the same character: a key painted with someone else wins the face,
   // 05_submit take mvu4qdjl); a camera take follows every key over the move.
-  const v = asShot(p);
+  const subject = subjectOf(p);
+  const who = subject?.kind === "character" && subject.cid ? p.cast?.find((m) => m.id === subject.cid) : undefined;
+  const v = { ...asShot(p), manner: (who ?? p).manner, voice: (who ?? p).voice };
   // @handles in the beats: their pictures join the take's inputs and the prompt names them.
   const found = new Map<string, { name: string; file: string }>();
   const unknown = new Set<string>();

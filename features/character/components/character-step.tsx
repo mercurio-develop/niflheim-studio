@@ -8,6 +8,7 @@ import { NextBar } from "@/features/wizard/components/next-bar";
 import { finishCharacter } from "../actions/character";
 import { ConceptSection } from "./concept-section";
 import { Editor } from "./editor";
+import { VoiceFields } from "./voice-fields";
 import { VersionsSidebar } from "./versions-sidebar";
 import { CharacterRoster, type RosterCard } from "./character-roster";
 
@@ -109,6 +110,8 @@ export function CharacterStep({ project, cid = "c1" }: { project: Project; cid?:
               job={jobs.concepts}
             />
           </div>
+
+          <VoiceFields key={`${cid}:${data.manner ?? ""}:${data.voice ?? ""}`} projectId={project.id} cid={cid} manner={data.manner ?? ""} voice={data.voice ?? ""} />
 
           {version && (
             <div className="nifl-enter" style={{ "--i": 2 } as React.CSSProperties}>

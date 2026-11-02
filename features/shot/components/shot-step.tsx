@@ -2,7 +2,7 @@
 
 import { SectionNav } from "@/components/section-nav";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { Dices, Download, Plus, Trash2, X } from "lucide-react";
+import { Dices, Download, Lock, LockOpen, Plus, Trash2, X } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { FadeImage } from "@/components/fade-image";
@@ -20,6 +20,7 @@ import { drawShotSheet } from "../actions/sheet";
 import { chip } from "@/features/scene/components/chip";
 import { ShotTabs, type ShotTab } from "./shot-tabs";
 import { changes } from "../setup";
+import { lockTakeCamera, unlockCamera } from "../actions/camera-lock";
 import { ShotFrameContext } from "./shot-camera";
 import { SentLine } from "./sent-line";
 
@@ -320,7 +321,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
                         </Button>
                       </div>
                     )}
-                    <SentLine projectId={props.projectId} beats={beats} expression={expression} edited={line} onEdit={setLine} />
+                    <SentLine projectId={props.projectId} beats={beats} expression={expression} locked={props.shot?.lockedCamera?.sentence} edited={line} onEdit={setLine} />
                     <label className="flex items-center gap-2 text-xs text-muted-foreground">
                       <input type="checkbox" checked={fromKey} onChange={(e) => setFromKey(e.target.checked)} className="accent-primary" />
                       Start from the first keyframe (only when it shows this same character; otherwise its face wins)
@@ -331,6 +332,18 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
                 <p className="text-xs text-destructive">{mainOn ? "Make the character's sheet first: Character, Turnaround, Sheet." : "What this shot is about has no sheet: Camera move takes shoot it from the keyframes."}</p>
               ))}
           </div>
+          {props.shot?.lockedCamera && (
+            <div className="flex items-start gap-2 border-b pb-3 text-xs" role="group" aria-label="Locked camera">
+              <Lock className="mt-0.5 size-3.5 shrink-0 text-primary" />
+              <p className="min-w-0 flex-1 text-muted-foreground">
+                <span className="text-foreground">Camera locked from take {props.shot.lockedCamera.take + 1}</span> (read only): {props.shot.lockedCamera.sentence}
+              </p>
+              <Button size="sm" variant="ghost" disabled={busy} onClick={() => run(() => unlockCamera(props.projectId))}>
+                <LockOpen data-icon="inline-start" />
+                Unlock
+              </Button>
+            </div>
+          )}
           <div className="flex flex-wrap items-center gap-3 border-b pb-3">
             <div className="flex items-center gap-1.5" role="radiogroup" aria-label="How many takes">
               <span className="mr-1 text-xs text-muted-foreground">Takes</span>
@@ -399,6 +412,10 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
                       <Button size="sm" variant="ghost" disabled={!canGenerate} onClick={() => generate(1, t.seed)} title={`Shoot again with seed ${t.seed} and what is set now`}>
                         <Dices data-icon="inline-start" />
                         Same seed
+                      </Button>
+                      <Button size="sm" variant="ghost" disabled={busy} aria-pressed={props.shot?.lockedCamera?.take === i} onClick={() => run(() => (props.shot?.lockedCamera?.take === i ? unlockCamera(props.projectId) : lockTakeCamera(props.projectId, i)))} title="Keep this take's camera line and move; the next takes change only the action">
+                        {props.shot?.lockedCamera?.take === i ? <Lock data-icon="inline-start" /> : <LockOpen data-icon="inline-start" />}
+                        {props.shot?.lockedCamera?.take === i ? "Locked" : "Lock camera"}
                       </Button>
                       <a href={file(t.video)} download={`shot-${shotNo}_take-${i + 1}_seed-${t.seed}.mp4`} className={buttonVariants({ variant: "ghost", size: "sm" })} aria-label={`Download take ${i + 1}`}>
                         <Download className="size-3.5" />

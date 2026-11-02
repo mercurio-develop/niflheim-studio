@@ -694,6 +694,23 @@ export async function renameCharacter(id: string, rawCid: unknown, rawName: unkn
   done(id);
 }
 
+// How the character acts and sounds, in words; empty clears it. Every take's audio line reads these.
+const Words = z.string().trim().max(300);
+export async function setVoice(id: string, rawCid: unknown, rawManner: unknown, rawVoice: unknown) {
+  const cid = Cid.parse(rawCid) ?? "c1";
+  const manner = Words.parse(rawManner);
+  const voice = Words.parse(rawVoice);
+  await updateProject(id, (q) => {
+    const c = charOf(q, cid);
+    if (manner) c.manner = manner;
+    else delete c.manner;
+    if (voice) c.voice = voice;
+    else delete c.voice;
+  });
+  revalidatePath(`/p/${id}/character`);
+  revalidatePath(`/p/${id}/shots`);
+}
+
 // Off the cast (its files stay on disk).
 export async function deleteCharacter(id: string, rawCid: unknown) {
   const cid = z.string().regex(CID).parse(rawCid);
