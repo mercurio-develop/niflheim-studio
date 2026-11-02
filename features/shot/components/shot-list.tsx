@@ -47,8 +47,9 @@ const move = <T extends { id: string }>(list: T[], id: string, to: number) => {
 // Board turns the list into the Film board (film-board.tsx): shots x key, take, chosen. Chain shows
 // the shots as linked nodes above the stage (shot-chain.tsx).
 // On an empty Film, Example: they meet fills in four shot rows, beside the link to the workflow.
+// A click on a row also plays it in the centre (onPlay): its chosen take, else key 1.
 const WORKFLOW = "https://github.com/mercurio-develop/niflheim-studio/blob/main/docs/WORKFLOW.md";
-export function ShotList(props: { projectId: string; shots: ShotListRow[]; joins: Join[]; locked?: boolean; hasTake?: boolean; version?: string; empty?: boolean }) {
+export function ShotList(props: { projectId: string; shots: ShotListRow[]; joins: Join[]; locked?: boolean; hasTake?: boolean; version?: string; empty?: boolean; onPlay?: (id: string) => void }) {
   const file = (f: string) => `/api/files/${props.projectId}/${f}`;
   const [order, setOrder] = useState(props.shots);
   const [dragging, setDragging] = useState<string | null>(null);
@@ -154,7 +155,7 @@ export function ShotList(props: { projectId: string; shots: ShotListRow[]; joins
               className={cn("group relative flex items-center gap-2 rounded-md border p-1.5 text-xs transition-colors", s.active ? "border-ring bg-muted" : "text-muted-foreground hover:border-ring/60 hover:text-foreground", dragging === s.id && "opacity-50", !busy && "cursor-grab")}
             >
               <span className="w-4 shrink-0 text-center font-mono text-muted-foreground">{i + 1}</span>
-              <button type="button" aria-current={s.active || undefined} disabled={busy} onClick={() => run(() => selectShot(props.projectId, s.id))} title={`${s.name}${links[s.id] ? ` · ${links[s.id]}` : ""} (drag, or Alt+↑↓, to move it)`} className="flex min-w-0 flex-1 items-center gap-2 text-left">
+              <button type="button" aria-current={s.active || undefined} disabled={busy} onClick={() => (props.onPlay?.(s.id), !s.active && run(() => selectShot(props.projectId, s.id)))} title={`${s.name}${links[s.id] ? ` · ${links[s.id]}` : ""} (drag, or Alt+↑↓, to move it)`} className="flex min-w-0 flex-1 items-center gap-2 text-left">
                 {s.key1 ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={file(s.key1)} alt="" className="aspect-[768/448] w-14 shrink-0 rounded-sm border bg-black object-cover" />
