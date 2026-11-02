@@ -52,3 +52,34 @@ Nodes and weights: [`build/model-files.md`](../build/model-files.md). Audit: `no
 | `ui/03_mesh_textured.json` | Views to textured mesh, Pixal3D (optional) |
 | `ui/04_trellis.json` | Image to 3D, TRELLIS.2 (optional) |
 | `ui/05_splat.json` | Image to Gaussian splat, TripoSplat (optional; the app uses python splat) |
+
+## VRAM peak (local 16 GB card)
+
+Measured with `scripts/measure_vram.py` (nvidia-smi sampled during a real run, `/free` before each). The map the app reads is `PEAK_GB` in `lib/vram.ts`; a workflow missing there is a type error. Raw run: `_mw/10_takes/output/vram.md`.
+
+| File | peak GB | resolution | frames |
+| --- | --- | --- | --- |
+| `01_concept` | 12.24 | 896x1152 | 1 |
+| `01_edit` | 12.87 | 896x1152 | 1 |
+| `01_brush` | 12.76 | 896x1152 | 1 |
+| `01_fill` | 12.98 | 896x1152 | 1 |
+| `01_remove` | 12.56 | 896x1152 | 1 |
+| `01_swap` | 12.73 | 896x1152 | 1 |
+| `01_change` | 12.71 | 896x1152 | 1 |
+| `01_parts` | 4.24 | 896x1152 | 1 |
+| `01_tags` | 1.01 | 896x1152 | 1 |
+| `02_turnaround_mesh` | 5.5 | 896x1152 | 1 |
+| `02_cutout` | 1.62 | 896x1152 | 1 |
+| `02_moge` | 0.9 | 1344x768 | 1 |
+| `02_asset_crop` | 0 | 896x1152 | 1 |
+| `02_set_paint` | 13.82 | 1344x768 | 1 |
+| `02_set_fill` | 13.58 | 1344x768 | 1 |
+| `03_shot` | 13.77 | 768x448 | 97 |
+| `03_shot_layout` | 13.95 | 768x448 | 97 |
+| `03_key_caption` | 1.75 | 896x1152 | 1 |
+| `03_key_detail` | 13.85 | 896x1152 | 1 |
+| `03_key_face` | 13.23 | 896x1152 | 1 |
+| `04_effect_night` | 13.95 (estimate) | 768x448 | 97 |
+| `04_effect_refine` | 15.5 (estimate) | 1536x896 | 97 |
+
+The two effect graphs are not measured: their LoRAs are not installed locally, so they run on Comfy Cloud only. The values are estimates; replace them after a real local run.
