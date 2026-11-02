@@ -29,6 +29,9 @@ every take is held to one guide for its whole length:
 
 ## The wizard
 
+New here? [docs/WORKFLOW.md](docs/WORKFLOW.md) walks the forest example, two people who meet in
+four shots, in about 12 clicks.
+
 Four steps, one job each. Every step runs small ComfyUI workflows; every result is kept, can be
 compared, swapped or undone, and re-running a step marks the later ones stale.
 
