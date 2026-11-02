@@ -12,13 +12,13 @@ import { JobPoller } from "@/features/wizard/components/job-poller";
 import { RecordLine } from "@/features/wizard/components/job-status";
 import type { Job, Keyframes, Shot, ShotKind, TakeSetup } from "@/lib/store";
 import { goodTake } from "@/lib/score";
-import { addExpression, cancelShot, chainSegments, deleteTake, oneShot as oneShotAction, removeExpression, saveBeats, inShotNames, setInShot, setShotKind } from "../actions/shot";
+import { addExpression, cancelShot, chainSegments, deleteTake, oneShot as oneShotAction, removeExpression, saveBeats, saveLine, inShotNames, setInShot, setShotKind } from "../actions/shot";
 import { clayFrameMax } from "../state";
 import { shotCapturer } from "./shot-keyframes";
 import { drawShotSheet, paintedFaces } from "../actions/sheet";
 import { chip } from "@/features/scene/components/chip";
 import { ShotTabs, type ShotTab } from "./shot-tabs";
-import { ShotRow } from "./shot-row";
+import { ShotRow, type Says } from "./shot-row";
 import { changes } from "../setup";
 import { lockTakeCamera, unlockCamera } from "../actions/camera-lock";
 import { PickThumb, ShotFrameContext } from "./shot-camera";
@@ -60,6 +60,15 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [beats.start, beats.then, beats.end]);
+  // The line one of them says, saved the same way (an empty one clears it).
+  const [says, setSays] = useState<Says>({ who: props.shot?.line?.who ?? "", text: props.shot?.line?.text ?? "" });
+  const typedSays = useRef(false);
+  useEffect(() => {
+    if (!typedSays.current) return void (typedSays.current = true);
+    const t = setTimeout(() => void saveLine(props.projectId, says).catch(() => {}), 600);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [says.who, says.text]);
   const kind = props.shot?.kind ?? props.suggested;
   const [expression, setExpression] = useState(props.shot?.expression ?? "");
   const [fromKey, setFromKey] = useState(true);
@@ -207,7 +216,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
           <h1 className="text-2xl font-semibold tracking-tight">Say what happens</h1>
         </div>
         <ShotTabs projectId={props.projectId} shots={props.shots} locked={running} hasTake={takes.length > 0} />
-        <ShotRow projectId={props.projectId} move={props.move} seconds={props.seconds} locked={locked || running} cast={inShot} subject={subject} onCast={setInShotAction} beats={beats} onBeat={(id, v) => setBeats((b) => ({ ...b, [id]: v }))} advanced={advanced} onAdvanced={setAdvanced} />
+        <ShotRow projectId={props.projectId} move={props.move} seconds={props.seconds} locked={locked || running} cast={inShot} subject={subject} onCast={setInShotAction} beats={beats} onBeat={(id, v) => setBeats((b) => ({ ...b, [id]: v }))} advanced={advanced} onAdvanced={setAdvanced} says={says} onSays={setSays} />
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_16rem]">
         <fieldset disabled={locked} className="contents" title={locked ? "The keyframes are being painted from these settings" : undefined}>
           <ShotFrameContext.Provider value={{ beats, advanced, setBeat: (id, v) => setBeats((b) => ({ ...b, [id]: v })), shot: { label: phase ?? (running ? "Shooting…" : keysFirst && needsKeys && !props.ready ? "Paint keyframes" : count === 1 ? "Shot" : `Shot ${count}`), busy: (pending && !running) || !!phase, disabled: !canGenerate, title: "Draws and paints what is out of date (keyframes, motion guide), then shoots the takes", onShot: () => generate(count) }, face }}>{props.cameraPanel}</ShotFrameContext.Provider>

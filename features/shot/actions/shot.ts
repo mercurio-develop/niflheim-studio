@@ -527,6 +527,17 @@ export async function setInShot(id: string, raw: unknown) {
   done(id);
 }
 
+// What one of them says in the shot: who by shot row id, the words alone; no words clears it.
+const Says = z.object({ who: z.string().max(80), text: z.string().trim().max(300) });
+export async function saveLine(id: string, raw: unknown) {
+  const { who, text } = Says.parse(raw);
+  await updateProject(id, (q) => {
+    const ids = new Set(["main", ...(q.sceneAssets ?? []).map((a) => a.id)]);
+    if (text && !ids.has(who)) throw new Error("Pick who says the line.");
+    q.shot = { action: "", negative: DEFAULT_NEGATIVE, takes: [], ...q.shot, line: text ? { who, text } : undefined };
+  });
+}
+
 // Who can be in the shot by their roster names, for the shot row's cast chips.
 export async function inShotNames(id: string): Promise<Record<string, string>> {
   const p = await getProject(id);
