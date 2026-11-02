@@ -1,17 +1,18 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { Check, Pencil, Plus, X } from "lucide-react";
+import { useEffect, useState, useTransition } from "react";
+import { Check, Link2, Pencil, Plus, X } from "lucide-react";
 import { MOVES } from "@/lib/camera";
 import { cn } from "@/lib/utils";
-import { deleteShot, newShot, renameShot, selectShot } from "../actions/shots";
+import { chainLinks, chainNext, deleteShot, newShot, renameShot, selectShot } from "../actions/shots";
 import { SHOT_TYPES } from "../state";
 
 export type ShotTab = { id: string; name: string; active: boolean; picked: boolean };
 
 // The scene's shots as tabs: pick one to work on (its move, keyframes and takes), add one from a
 // camera move, rename or remove one. A dot marks a shot with a picked take, ready for the reel.
-export function ShotTabs(props: { projectId: string; shots: ShotTab[]; locked?: boolean }) {
+// + Chain next adds the shot after the active one, starting on its take's last frame (B_C on A_B).
+export function ShotTabs(props: { projectId: string; shots: ShotTab[]; locked?: boolean; hasTake?: boolean }) {
   const [adding, setAdding] = useState(false);
   const [bare, setBare] = useState(false); // the bare camera moves, under More
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -20,6 +21,17 @@ export function ShotTabs(props: { projectId: string; shots: ShotTab[]; locked?: 
   const [pending, start] = useTransition();
   const busy = pending || props.locked;
   const run = (fn: () => Promise<unknown>) => start(() => fn().then(() => setError(null), (e: Error) => setError(e.message)));
+  const [links, setLinks] = useState<Record<string, string>>({});
+  const shotKey = props.shots.map((s) => `${s.id}${s.active ? "*" : ""}${s.picked ? "+" : ""}`).join(",");
+  useEffect(() => {
+    chainLinks(props.projectId).then(setLinks, () => setLinks({}));
+  }, [props.projectId, shotKey, props.locked]);
+  const active = props.shots.find((s) => s.active);
+  const nextPair = (() => {
+    const p = active && links[active.id];
+    const n = p ? p.charCodeAt(0) - 64 : 1;
+    return `${String.fromCharCode(65 + n)} → ${String.fromCharCode(66 + n)}`;
+  })();
 
   return (
     <div className="flex flex-col gap-2">
@@ -45,6 +57,7 @@ export function ShotTabs(props: { projectId: string; shots: ShotTab[]; locked?: 
               <button type="button" role="tab" aria-selected={s.active} disabled={busy} onClick={() => run(() => selectShot(props.projectId, s.id))} className="flex items-center gap-1.5 py-0.5 pr-1 pl-2.5">
                 {s.picked && <span aria-label="has a picked take" className={cn("size-1.5 rounded-full", s.active ? "bg-primary-foreground" : "bg-primary")} />}
                 {s.name}
+                {links[s.id] && !s.name.endsWith(links[s.id]) && <span className="font-mono opacity-70">{links[s.id]}</span>}
               </button>
               {s.active && (
                 <>
@@ -65,6 +78,12 @@ export function ShotTabs(props: { projectId: string; shots: ShotTab[]; locked?: 
           <Plus className="size-3" />
           New shot
         </button>
+        {active && (
+          <button type="button" disabled={busy || !props.hasTake} onClick={() => run(() => chainNext(props.projectId))} title={props.hasTake ? `A new shot after ${active.name} that starts on the last frame of its take` : "Shoot a take first: the next shot starts on its last frame"} className="flex items-center gap-1 rounded-full border border-dashed px-2.5 py-0.5 text-xs text-muted-foreground transition-colors hover:border-ring/60 hover:text-foreground disabled:opacity-50">
+            <Link2 className="size-3" />
+            Chain next {nextPair}
+          </button>
+        )}
       </div>
       {adding && (
         <div className="flex flex-col gap-2">

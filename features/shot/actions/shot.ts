@@ -1,7 +1,7 @@
 "use server";
 
 import path from "node:path";
-import { rm } from "node:fs/promises";
+import { access, mkdir, rename, rm } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { revalidatePath } from "next/cache";
@@ -15,7 +15,7 @@ import { allShots, getProject, projectDir, updateProject, type Project, type Tak
 import { styleById } from "@/lib/styles";
 import { DEFAULT_NEGATIVE, END_NEW_POSE_STRENGTH, END_STRENGTH, middleImageNode, shapeShot } from "../graph";
 import { asShot, beatsStale, keysProblem, subjectOf, suggestedKind } from "../state";
-import { addHandleImages, addIngredients, HANDLE_NODE, resolveHandles, firstKeyOnly, namedCaptions, sheetOnly, SHEET_FRAMES, SHEET_NODE, sheetPrompt, slug, whoOf, withSheet } from "../ingredients";
+import { addHandleImages, addIngredients, chainPairs, HANDLE_NODE, resolveHandles, firstAndLastKeys, firstKeyOnly, namedCaptions, sheetOnly, SHEET_FRAMES, SHEET_NODE, sheetPrompt, slug, whoOf, withSheet } from "../ingredients";
 import { expressionCell, faceFixable, matchFace } from "../face";
 import { renderSheet } from "@/features/turnaround/sheet";
 import { PYTHON } from "@/lib/python";
@@ -25,6 +25,8 @@ import { saveClay } from "./layout";
 const abs = (id: string, f: string) => path.join(projectDir(id), f);
 const run = promisify(execFile);
 const SCORE = path.join(/* turbopackIgnore: true */ process.cwd(), "scripts", "score_take.py");
+const LAST_FRAME = path.join(/* turbopackIgnore: true */ process.cwd(), "scripts", "last_frame.py");
+const REEL = path.join(/* turbopackIgnore: true */ process.cwd(), "scripts", "reel.py");
 
 // Five frames of a take side by side (0, 30, 60, 90 and 120, or as far as it goes), to see at a
 // glance whether the character stays themselves through it. A take without one is kept as it is.
@@ -142,10 +144,10 @@ const capital = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
 // effect (04_shot ACCEPT proof 3: take D = take B frame for frame). The graph keeps a default.
 const Beat = z.string().trim().max(300);
 const Input = z
-  .object({ line: z.string().trim().min(1).max(4000).optional(), action: z.string().trim().max(500).optional(), beats: z.object({ start: Beat, then: Beat.optional(), end: Beat.optional() }).optional(), tries: z.number().int().min(1).max(4).optional(), expression: z.string().trim().max(60).optional(), fromKey: z.boolean().optional(), seed: z.number().int().min(0).max(2 ** 31).optional(), keysOnly: z.boolean().optional() })
+  .object({ line: z.string().trim().min(1).max(4000).optional(), action: z.string().trim().max(500).optional(), beats: z.object({ start: Beat, then: Beat.optional(), end: Beat.optional() }).optional(), tries: z.number().int().min(1).max(4).optional(), expression: z.string().trim().max(60).optional(), fromKey: z.boolean().optional(), toKey: z.boolean().optional(), seed: z.number().int().min(0).max(2 ** 31).optional(), keysOnly: z.boolean().optional() })
   .transform((x) => {
     const beats: Beats = x.beats ?? { start: x.action ?? "" };
-    return { line: x.line, beats, action: [beats.start, beats.then, beats.end].map((s) => s?.trim()).filter(Boolean).join(", then "), tries: x.tries ?? 1, expression: x.expression || undefined, fromKey: x.fromKey ?? true, seed: x.seed, keysOnly: x.keysOnly ?? false };
+    return { line: x.line, beats, action: [beats.start, beats.then, beats.end].map((s) => s?.trim()).filter(Boolean).join(", then "), tries: x.tries ?? 1, expression: x.expression || undefined, fromKey: x.fromKey ?? true, toKey: x.toKey ?? false, seed: x.seed, keysOnly: x.keysOnly ?? false };
   })
   .refine((x) => x.beats.start.length >= 3, "Say what happens first, in a few words.");
 
@@ -290,6 +292,7 @@ async function settled(id: string, ctx: { alive: () => Promise<boolean>; progres
 
 async function shoot(id: string, input: ReturnType<typeof Input.parse>, wait: boolean) {
   const { beats: rawBeats, action, tries, expression, fromKey } = input;
+  // toKey: a Character take from Key 1 to the last key (A -> B), both held beside the sheet.
   const negative = DEFAULT_NEGATIVE;
   const first = await getProject(id);
   if (!first) throw new Error("Project not found.");
@@ -319,6 +322,7 @@ async function shoot(id: string, input: ReturnType<typeof Input.parse>, wait: bo
   // Keys cut short end the take on their last frame.
   const length = k?.full !== undefined ? k.frames.at(-1)! + 1 : frameCount(p.camera.seconds);
   const keys = (k?.keys ?? []) as string[];
+  const toKey = fromKey && input.toKey && keys.length > 1;
   // A character take is the sheet's trained length, from the sheet alone or from the first key too
   // (only when that key shows the same character: a key painted with someone else wins the face,
   // 05_submit take mvu4qdjl); a camera take follows every key over the move.
@@ -350,6 +354,7 @@ async function shoot(id: string, input: ReturnType<typeof Input.parse>, wait: bo
   const prompt = sheet?.prompt ?? said(clip ? shotPrompt(v, beats).replace(/\b(clay|3D|Unreal)\b\s*/gi, "") : shotPrompt(v, beats));
   const names = new Map([["main", whoOf(p.character.prompt ?? "").name.replace(/^the /, "")], ...(p.sceneAssets ?? []).map((a) => [a.id, a.name] as [string, string])]);
   const setup: TakeSetup = { in: [...names].filter(([i]) => !p.shot?.off?.includes(i) && (i === "main" || p.sceneAssets?.find((a) => a.id === i)?.at)).map(([, n]) => n), subject: subjectOf(p)?.name, expression, beats, kind, move: p.camera.move, seconds: Math.round((length / 24) * 10) / 10 };
+  const sheetImages = (file: string): [string, string][] => [...(fromKey ? [["1", abs(id, keys[0])] as [string, string]] : []), ...(toKey ? [["2", abs(id, keys.at(-1)!)] as [string, string]] : []), [SHEET_NODE, abs(id, file)]];
   const ms = momentsOf(p.camera);
   const endStrength = ms.length > 1 && (ms[0].marks.main?.pose ?? "") !== (ms.at(-1)!.marks.main?.pose ?? "") ? END_NEW_POSE_STRENGTH : END_STRENGTH;
     for (let n = 1; n <= tries; n++) {
@@ -367,18 +372,19 @@ async function shoot(id: string, input: ReturnType<typeof Input.parse>, wait: bo
             return;
           }
           if (!sheet) return shapeShot(g, k!.frames, length, endStrength);
-          shapeShot(g, [0, frames - 1], frames);
-          firstKeyOnly(g);
+          shapeShot(g, [0, frames - 1], frames, endStrength);
           addIngredients(g, frames);
+          if (toKey) firstAndLastKeys(g);
+          else firstKeyOnly(g);
           if (!fromKey) sheetOnly(g);
         },
         set: [["20", "text", prompt], ["21", "text", negative], ["40", "noise_seed", seed]],
         videos: clipFile ? [["401", clipFile]] : undefined,
         images: [...refs.map((r, i) => [HANDLE_NODE(i), abs(id, r.file)] as [string, string]), ...(clip
-          ? [["1", abs(id, keys[0])]]
+          ? [["1", abs(id, keys[0])] as [string, string]]
           : sheet
-          ? [...(fromKey ? [["1", abs(id, keys[0])] as [string, string]] : []), [SHEET_NODE, abs(id, sheet.file)]]
-          : [["1", abs(id, keys[0])], ["2", abs(id, keys.at(-1)!)], ...keys.slice(1, -1).map((f, i) => [middleImageNode(i), abs(id, f)] as [string, string])])],
+          ? sheetImages(sheet.file)
+          : ([["1", abs(id, keys[0])], ["2", abs(id, keys.at(-1)!)], ...keys.slice(1, -1).map((f, i) => [middleImageNode(i), abs(id, f)])] as [string, string][]))],
         output: "55",
         ext: "mp4",
         outDir: abs(id, `shot/takes/${Date.now().toString(36)}`),
@@ -394,6 +400,98 @@ async function shoot(id: string, input: ReturnType<typeof Input.parse>, wait: bo
       });
     }
   }, tries > 1 ? `Shooting ${tries} takes` : "Shooting the take", wait ? ["keyframes", "layout"] : []);
+  done(id);
+}
+
+// Chained segments: keys (or pose frames) A -> B -> C -> D shot as A_B, B_C, C_D, each a Character
+// take held at both ends beside the sheet (firstAndLastKeys). B_C starts on A_B's own last frame (its
+// PNG, never its latent), held at full strength, so the seam has nothing to blend; reel.py's chain
+// join drops that repeated frame. The segments and chain.mp4 stay in shot/chain/<stamp>/; the chain
+// becomes one take. beats: one per segment, the last one for the rest.
+const Chain = z.object({
+  keys: z.array(z.string().trim().min(1).max(300)).min(2).max(8),
+  beats: z.array(BeatSet).min(1).max(7),
+  expression: z.string().trim().max(60).optional(),
+  seed: z.number().int().min(0).max(2 ** 31).optional(),
+});
+export async function chainSegments(id: string, raw: unknown) {
+  const input = Chain.parse(raw);
+  const p = await getProject(id);
+  if (!p) throw new Error("Project not found.");
+  if (!p.camera) throw new Error("Choose a camera move first.");
+  if (p.jobs.shot?.status === "running") throw new Error("A take is still being shot; wait for it or cancel it first.");
+  const dir = projectDir(id);
+  const keys = input.keys.map((f) => {
+    const file = path.resolve(dir, f);
+    if (!file.startsWith(dir + path.sep) || !file.endsWith(".png")) throw new Error(`Not a key of this project: ${f}`);
+    return file;
+  });
+  await Promise.all(keys.map((f) => access(f).catch(() => { throw new Error(`No such key: ${path.relative(dir, f)}`); })));
+  const expression = input.expression || undefined;
+  const seed = input.seed ?? Math.floor(Math.random() * 2 ** 31);
+  const segments = chainPairs(keys);
+  const beatsAt = (i: number) => input.beats[Math.min(i, input.beats.length - 1)];
+  const action = segments.map((s, i) => `${s.name}: ${beatsAt(i).start}`).join("; ");
+  await startJob(id, "shot", async (ctx) => {
+    const before = await getProject(id);
+    if (before?.camera) {
+      await ctx.progress("Drawing the shot's sheet");
+      await ownSheet(id, before, beatsAt(0));
+    }
+    const q = await getProject(id);
+    if (!q?.camera || !(await ctx.alive())) return;
+    const subject = subjectOf(q);
+    const who = subject?.kind === "character" && subject.cid ? q.cast?.find((m) => m.id === subject.cid) : undefined;
+    const v = { ...asShot(q), manner: (who ?? q).manner, voice: (who ?? q).voice };
+    const say = (x?: string) => x && resolveHandles(x, q.sceneAssets ?? []).text;
+    const out = abs(id, `shot/chain/${Date.now().toString(36)}`);
+    await mkdir(out, { recursive: true });
+    const files: string[] = [];
+    const prompts: string[] = [];
+    let start = keys[0];
+    for (const [i, s] of segments.entries()) {
+      await ctx.progress(`Shooting ${s.name} (${i + 1} of ${segments.length})`);
+      const b = beatsAt(i);
+      const sheet = sheetFor(v, shotPrompt(v, { start: say(b.start)!, then: say(b.then), end: say(b.end) }), expression);
+      const [made] = await runWorkflow({
+        workflow: "03_shot.api.json",
+        onSubmit: ctx.track,
+        edit: (g) => {
+          shapeShot(g, [0, SHEET_FRAMES - 1], SHEET_FRAMES);
+          addIngredients(g, SHEET_FRAMES);
+          firstAndLastKeys(g, i ? 1 : undefined);
+        },
+        set: [["20", "text", sheet.prompt], ["21", "text", DEFAULT_NEGATIVE], ["40", "noise_seed", seed]],
+        images: [["1", start], ["2", s.to], [SHEET_NODE, abs(id, sheet.file)]] as [string, string][],
+        output: "55",
+        ext: "mp4",
+        outDir: path.join(out, s.name),
+        timeoutMs: 20 * 60_000,
+      });
+      if (!made) throw new Error(`LTX made no video for ${s.name}.`);
+      if (!(await ctx.alive())) return;
+      const file = path.join(out, `${s.name}.mp4`);
+      await rename(made, file);
+      files.push(file);
+      prompts.push(sheet.prompt);
+      // The next segment starts on this one's last frame, not on the painted key.
+      if (i < segments.length - 1) {
+        start = path.join(out, `${s.name}-last.png`);
+        await run(PYTHON, ["-I", LAST_FRAME, file, start]);
+      }
+    }
+    await ctx.progress("Stitching the segments");
+    const video = path.join(out, "chain.mp4");
+    await run(PYTHON, ["-I", REEL, video, ...files.flatMap((f, i) => (i ? ["chain", f] : [f]))]);
+    const frames = segments.length * (SHEET_FRAMES - 1) + 1;
+    const [score, strip] = await Promise.all([scoreTake(video), stripOf(video, frames)]);
+    const b0 = beatsAt(0);
+    await updateProject(id, (r) => {
+      const setup: TakeSetup = { in: [], subject: subjectOf(r)?.name, expression, beats: b0, kind: "character", move: r.camera?.move ?? "", seconds: Math.round((frames / 24) * 10) / 10 };
+      const take = { video: path.relative(dir, video), action, seed, frames, keys: segments.map((s) => s.name).join(" "), seconds: Math.round((frames - 1) / 24), at: new Date().toISOString(), score, prompt: prompts.join("\n\n"), kind: "character" as const, strip: strip && path.relative(dir, strip), setup };
+      r.shot = { action, negative: DEFAULT_NEGATIVE, ...r.shot, takes: [...(r.shot?.takes ?? []), take] };
+    });
+  }, `Shooting ${segments.map((s) => s.name).join(", ")}`);
   done(id);
 }
 
