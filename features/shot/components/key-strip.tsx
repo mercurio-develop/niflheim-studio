@@ -11,9 +11,14 @@ import { BEAT_NAMES, FPS, keyBeats, type BeatName } from "@/lib/camera";
 import type { Job, Keyframes } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { cutKeys, fixKeyFace, keyHasFace, keyLine, rerollKey, saveCaption, setKeyBeats, uncutKeys } from "../actions/keyframes";
+import { inShotNames, savedOff } from "../actions/shot";
 import { ShotFrameContext } from "./shot-camera";
 
 const LABEL: Record<BeatName, string> = { start: "Start", then: "Then", end: "End" };
+
+// The words a caption names someone by: their roster name and its last word ("the red fox": "fox").
+const offWords = (name: string) => [...new Set([name, name.split(/\s+/).at(-1) ?? ""].map((w) => w.trim().toLowerCase()))].filter((w) => w.length > 2 && w !== "character");
+const says = (w: string, text: string) => new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:es|s)?\\b`, "i").test(text);
 
 // The shot's keys on a timeline under the player: a ruler 0..N frames with each key at its frame,
 // its thumb (the stage capture or the painted key), the beat it shows and its caption. A beat dragged
@@ -22,6 +27,9 @@ const LABEL: Record<BeatName, string> = { start: "Start", then: "Then", end: "En
 // a canvas, 24 fps, before a take is spent. Key 1 shows the line its paint opens with (who is on,
 // with their pose) before Shot; who is the stage's key, so the line is asked again when the cast, a pose
 // or a prop changes. Keys painted with another line than that (k.prompt opens with it) paint again.
+// A painted key whose Florence line names someone who is off (a barrel-only key that still shows the
+// fox) is marked with that name on its frame; a tap on the frame flips that key between the stage
+// capture and the painted frame.
 export function KeyStrip(props: { projectId: string; keyframes: Keyframes | null; current: boolean; beatsChanged?: boolean; canCut?: boolean; frames: number[]; length: number; job?: Job; who?: string; onKeys?: (frames: number[]) => Promise<unknown> }) {
   const k = props.keyframes;
   const beats = useContext(ShotFrameContext)?.beats;
@@ -33,10 +41,15 @@ export function KeyStrip(props: { projectId: string; keyframes: Keyframes | null
   const file = (f: string) => `/api/files/${props.projectId}/${f}`;
   const [line, setLine] = useState<string | null>(null);
   const [face, setFace] = useState(true);
+  const [off, setOff] = useState<string[]>([]);
   useEffect(() => {
     let live = true;
     keyLine(props.projectId).then((x) => live && setLine(x), () => live && setLine(null));
     keyHasFace(props.projectId).then((x) => live && setFace(x), () => live && setFace(true));
+    Promise.all([savedOff(props.projectId), inShotNames(props.projectId)]).then(
+      ([ids, names]) => live && setOff(ids.map((id) => names[id]).filter(Boolean)),
+      () => live && setOff([]),
+    );
     return () => void (live = false);
   }, [props.projectId, props.who]);
   const act = (fn: () => Promise<unknown>) => start(() => fn().then(() => setError(null), (e: Error) => setError(e.message)));
@@ -48,6 +61,10 @@ export function KeyStrip(props: { projectId: string; keyframes: Keyframes | null
   const whoChanged = !!k && !!line && !k.prompt.startsWith(line);
   // A key paints again when the words it shows differ from the ones it was painted with, or who did.
   const stale = (i: number) => (whoChanged && !!k?.keys[i]) || (k?.painted?.[i] != null ? k.painted[i] !== words(shown[i] ?? null) : !!props.beatsChanged && i > 0);
+  // Who is off that key i's Florence line still names (the roster name, as the frame says it).
+  const offIn = (i: number) => (k?.keys[i] && k.captions?.[i] ? off.filter((n) => offWords(n).some((w) => says(w, k.captions![i]!))) : []);
+  const [flipped, setFlipped] = useState<number[]>([]);
+  const flip = (i: number) => setFlipped((xs) => (xs.includes(i) ? xs.filter((x) => x !== i) : [...xs, i]));
   const moveBeat = (from: number, to: number) => {
     if (!k || from === to || to === 0 || from === 0) return;
     const next = [...shown];
@@ -186,7 +203,9 @@ export function KeyStrip(props: { projectId: string; keyframes: Keyframes | null
           const i = k ? k.frames.indexOf(f) : -1;
           const raw = i >= 0 ? k!.raw[i] : null;
           const key = i >= 0 ? k!.keys[i] : null;
-          const src = raw ? (painted ? (key ?? raw) : raw) : null;
+          const showPainted = painted !== flipped.includes(i);
+          const src = raw ? (showPainted ? (key ?? raw) : raw) : null;
+          const shows = i >= 0 ? offIn(i) : [];
           const beat = i >= 0 ? (shown[i] ?? null) : null;
           return (
             <li
@@ -194,14 +213,23 @@ export function KeyStrip(props: { projectId: string; keyframes: Keyframes | null
               onDragOver={(e) => i > 0 && drag !== null && (e.preventDefault(), setOver(i))}
               onDragLeave={() => setOver((o) => (o === i ? null : o))}
               onDrop={(e) => (e.preventDefault(), drag !== null && moveBeat(drag, i), setDrag(null), setOver(null))}
-              className={cn("flex min-w-0 flex-col overflow-hidden rounded-md border bg-card", over === i && "border-primary", i < 0 && "opacity-50")}
+              className={cn("flex min-w-0 flex-col overflow-hidden rounded-md border bg-card", shows.length > 0 && "border-destructive", over === i && "border-primary", i < 0 && "opacity-50")}
             >
               <div className="relative aspect-[768/448] w-full">
-                {src ? <FadeImage src={file(src)} alt={`Key ${n + 1}, frame ${f}`} className={cn("absolute inset-0 size-full object-cover", painted && !key && "opacity-40")} /> : <div className="absolute inset-0 bg-muted" />}
-                {running && painted && raw && !key && <div className="nifl-loading absolute inset-0 bg-transparent" />}
+                {src ? <FadeImage src={file(src)} alt={`Key ${n + 1}, frame ${f}`} className={cn("absolute inset-0 size-full object-cover", showPainted && !key && "opacity-40")} /> : <div className="absolute inset-0 bg-muted" />}
+                {raw && key && (
+                  <button type="button" aria-label={`Key ${n + 1}: show the ${showPainted ? "stage capture" : "painted frame"}`} title={`Tap to show the ${showPainted ? "stage capture" : "painted frame"}`} onClick={() => flip(i)} className="absolute inset-0" />
+                )}
+                {running && showPainted && raw && !key && <div className="nifl-loading absolute inset-0 bg-transparent" />}
                 <span className="absolute top-1.5 left-1.5 rounded border bg-background/80 px-1 font-mono text-[10px] text-muted-foreground backdrop-blur">
                   {n + 1} · {f}
+                  {raw && key && (showPainted ? " · painted" : " · stage")}
                 </span>
+                {shows.length > 0 && (
+                  <span className="absolute bottom-1.5 left-1.5 rounded border border-destructive bg-background/80 px-1 font-mono text-[10px] text-destructive backdrop-blur" title={`Florence sees ${shows.join(", ")} in this painted key, but ${shows.length > 1 ? "they are" : "it is"} off`}>
+                    {shows.join(", ")}
+                  </span>
+                )}
                 {n > 0 && n < props.frames.length - 1 && (
                   <Button size="icon-xs" variant="secondary" aria-label={`Remove key ${n + 1}`} title="Remove this key (its camera moment)" disabled={!canEditKeys} onClick={() => keysAct(props.frames.filter((x) => x !== f))} className="absolute top-1 right-1">
                     <X />
