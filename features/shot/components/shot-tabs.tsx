@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import { ArrowLeftRight, Check, Link2, Pencil, Plus, X } from "lucide-react";
+import { ArrowLeftRight, BookOpen, Check, Link2, Pencil, Plus, Sparkles, X } from "lucide-react";
 import { MOVES, SIZES } from "@/lib/camera";
 import { cn } from "@/lib/utils";
-import { chainLinks, chainNext, deleteShot, newShot, renameShot, reverseOf, reverseShot, selectShot } from "../actions/shots";
+import { chainLinks, chainNext, deleteShot, exampleShots, newShot, renameShot, reverseOf, reverseShot, selectShot } from "../actions/shots";
 import { SHOT_TYPES } from "../state";
 
 export type ShotTab = { id: string; name: string; active: boolean; picked: boolean };
@@ -13,7 +13,9 @@ export type ShotTab = { id: string; name: string; active: boolean; picked: boole
 // size (presets and bare camera moves under More), rename or remove one. A dot marks a shot with a picked take, ready for the reel.
 // + Chain next adds the shot after the active one, starting on its take's last frame (B_C on A_B).
 // Reverse, on a close-up of two, adds the same close-up after it on the other one speaking.
-export function ShotTabs(props: { projectId: string; shots: ShotTab[]; locked?: boolean; hasTake?: boolean; version?: string }) {
+// On an empty Film, Example: they meet fills in four shot rows, beside the link to the workflow.
+const WORKFLOW = "https://github.com/mercurio-develop/niflheim-studio/blob/main/docs/WORKFLOW.md";
+export function ShotTabs(props: { projectId: string; shots: ShotTab[]; locked?: boolean; hasTake?: boolean; version?: string; empty?: boolean }) {
   const [adding, setAdding] = useState(false);
   const [bare, setBare] = useState(false); // the bare camera moves, under More
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -116,6 +118,18 @@ export function ShotTabs(props: { projectId: string; shots: ShotTab[]; locked?: 
           </button>
         )}
       </div>
+      {props.empty && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button type="button" disabled={busy} onClick={() => run(() => exampleShots(props.projectId))} title="Four shots on the first two characters: a long shot, a mid shot and two close-ups with their lines" className="flex items-center gap-1 rounded-full border border-dashed px-2.5 py-0.5 text-xs text-muted-foreground transition-colors hover:border-ring/60 hover:text-foreground disabled:opacity-50">
+            <Sparkles className="size-3" />
+            Example: they meet
+          </button>
+          <a href={WORKFLOW} target="_blank" rel="noreferrer" className="flex items-center gap-1 px-1 text-xs text-muted-foreground hover:text-foreground">
+            <BookOpen className="size-3" />
+            How it works, in 12 clicks
+          </a>
+        </div>
+      )}
       {adding && (
         <div className="flex flex-col gap-2">
           <span className="text-xs text-muted-foreground">Size</span>
