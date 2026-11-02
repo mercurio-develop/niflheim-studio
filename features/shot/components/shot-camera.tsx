@@ -21,6 +21,7 @@ import { cn } from "@/lib/utils";
 import { HandleInput } from "./handle-input";
 import { MomentsBar } from "./moments-bar";
 import { SHOT_TYPES } from "../state";
+import type { ThumbStage } from "./option-cards";
 import type { Block, CharacterPose, SceneAsset, SetData, StageData } from "@/lib/store";
 
 // Where camera mode's camera is and looks, every frame, for Take shot.
@@ -49,7 +50,7 @@ export type ShotState = { label: string; busy: boolean; disabled: boolean; missi
 // Shoot the pair here; onAdvanced opens or closes it from the picture.
 // onCamera hands the composer (shot-row.tsx) what only the picture holds: the shot's assets for its
 // @ list, and the preset the camera wears with a way to pick another.
-export type CameraBridge = { assets: SceneAsset[]; preset?: string; ready: boolean; apply: (id: string) => void };
+export type CameraBridge = { assets: SceneAsset[]; preset?: string; ready: boolean; apply: (id: string) => void; thumbs: ThumbStage | null };
 export const ShotFrameContext = createContext<{ beats: Record<BeatId, string>; advanced?: boolean; onAdvanced?: (open: boolean) => void; setBeat: (id: BeatId, v: string) => void; shot: ShotState; onCamera?: (c: CameraBridge) => void } | null>(null);
 
 // The strip on the picture: start pose, the three lines, end pose. A line edits in place and frames
@@ -201,9 +202,14 @@ export function ShotCamera(props: { projectId: string; set: SetData | null; plac
   const presetRef = useRef(preset);
   useEffect(() => void (presetRef.current = preset));
   const onCamera = frameCtx?.onCamera;
+  // The Size and Camera thumbs are drawn from the saved stage and placement (option-cards.tsx).
+  const thumbs = useMemo<ThumbStage | null>(
+    () => (fill && cam?.floor && props.placement?.at ? { projectId: props.projectId, mesh: fill.mesh, camera: cam, cutouts: urlsOf(props.projectId, props.placement.cutouts), placement: props.placement, blocks: props.blocks, assets: props.assets, noMain: props.noMain } : null),
+    [fill, cam, props.projectId, props.placement, props.blocks, props.assets, props.noMain],
+  );
   useEffect(() => {
-    onCamera?.({ assets: props.assets, preset: move.preset, ready, apply: (id) => presetRef.current(id) });
-  }, [onCamera, props.assets, move.preset, ready]);
+    onCamera?.({ assets: props.assets, preset: move.preset, ready, apply: (id) => presetRef.current(id), thumbs });
+  }, [onCamera, props.assets, move.preset, ready, thumbs]);
   // Finished poses only (all four views cut out); the card wears the shot's first pose here.
   const ready4 = finishedPoses(props.poses);
 

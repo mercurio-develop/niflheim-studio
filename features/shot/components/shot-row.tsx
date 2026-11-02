@@ -11,6 +11,7 @@ import { setShotSize, shotSize } from "../actions/shots";
 import { SHOT_TYPES } from "../state";
 import { slug } from "../ingredients";
 import type { CameraBridge } from "./shot-camera";
+import { CameraTiles, SizeCards, useOptionThumbs } from "./option-cards";
 import { OptionalDetails, PaceMeter, PopChip, WhatHappens, type Detail, type Mention } from "./composer";
 
 export type Says = { who: string; text: string };
@@ -53,6 +54,7 @@ export function ShotRow(props: {
   const [pending, start] = useTransition();
   const [open, setOpen] = useState<string | null>(null);
   const opener = (id: string) => ({ open: open === id, onOpen: (o: boolean) => setOpen(o ? id : null) });
+  const thumbs = useOptionThumbs(props.camera?.thumbs ?? null);
   useEffect(() => {
     shotSize(props.projectId).then((s) => setSize(s ?? ""), () => setSize(""));
   }, [props.projectId, props.move, props.seconds]);
@@ -145,20 +147,10 @@ export function ShotRow(props: {
         ))}
         <span className="mx-1 h-4 w-px bg-border" aria-hidden />
         <PopChip {...opener("size")} on={!!sizeSpec} label={`Size · ${sizeSpec?.label ?? "by hand"}`} title="Size" disabled={props.locked || pending}>
-          {SIZES.map((x) => (
-            <button key={x.id} type="button" aria-pressed={size === x.id} onClick={() => pick(x.id)} className="flex flex-col items-start rounded-md border px-2 py-1 text-left hover:border-ring/60 aria-pressed:border-primary">
-              <span className="text-foreground">{x.label}</span>
-              <span className="text-muted-foreground">{x.line}</span>
-            </button>
-          ))}
+          <SizeCards thumbs={thumbs} value={size} onPick={pick} />
         </PopChip>
         <PopChip {...opener("camera")} on={!!preset} label={`Camera · ${cameraLabel}`} title="Camera" disabled={props.locked || !props.camera?.ready}>
-          {SHOT_TYPES.map((x) => (
-            <button key={x.id} type="button" aria-pressed={preset?.id === x.id} onClick={() => (props.camera?.apply(x.id), setOpen(null))} className="flex flex-col items-start rounded-md border px-2 py-1 text-left hover:border-ring/60 aria-pressed:border-primary">
-              <span className="text-foreground">{x.label}</span>
-              <span className="text-muted-foreground">{x.line}</span>
-            </button>
-          ))}
+          <CameraTiles thumbs={thumbs} value={preset?.id} onPick={(id) => (props.camera?.apply(id), setOpen(null))} />
           <span className="text-muted-foreground">The move by hand, its length and moments are on the picture (More).</span>
         </PopChip>
         <PopChip {...opener("says")} on={!!props.says.text.trim()} label={props.says.text.trim() && speaker ? `${speaker.name}: “${props.says.text.trim()}”` : "Says · nothing"} title="Says" disabled={props.locked || !speakers.length}>
@@ -176,6 +168,7 @@ export function ShotRow(props: {
       {!names.length && <p className="text-xs text-destructive">Put someone or something in the shot.</p>}
       <OptionalDetails details={props.details} open={props.detailsOpen} onOpen={props.onDetailsOpen} onReset={props.onReset} locked={props.locked} />
       {error && <p className="text-xs text-destructive">{error}</p>}
+      {thumbs.capture}
     </div>
   );
 }
