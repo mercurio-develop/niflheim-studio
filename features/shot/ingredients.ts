@@ -188,3 +188,13 @@ export function addHandleImages(g: Graph, names: string[]) {
 }
 
 export const withSheet =(sheet: string, video: string) => `${sheet}\n\nGenerated video: ${video}`;
+
+// What the model is told, part by part (model-prompt.tsx shows one box each): the sheet's cells
+// (a Character take only), then the Generated video paragraph in order (place, who, action, line,
+// style), and the negative apart. Joined, the paragraph reads as shotPrompt has always written it.
+export const PROMPT_PARTS = ["sheet", "place", "who", "action", "line", "style", "negative"] as const;
+export type PromptPart = (typeof PROMPT_PARTS)[number];
+export type PromptParts = Partial<Record<PromptPart, string>>;
+const VIDEO_PARTS = ["place", "who", "action", "line", "style"] as const;
+export const videoOf = (x: PromptParts) => VIDEO_PARTS.map((k) => x[k]?.trim()).filter(Boolean).join(" ");
+export const joinParts = (x: PromptParts) => (x.sheet?.trim() ? withSheet(x.sheet.trim(), videoOf(x)) : videoOf(x));
