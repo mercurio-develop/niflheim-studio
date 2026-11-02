@@ -12,7 +12,8 @@ import { asShot, subjectOf } from "../state";
 // The shot's own reference sheet for its Character takes: the character's sheet with, in the front
 // close-up's place, one of their painted expressions; a pose's four views in place of the
 // turnaround's; and up to two scene assets (objects, cast members) beside them as props, from up to
-// three angles each. Drawn as a job (a couple of seconds), kept with the shot.
+// three angles each. Drawn as a job (a couple of seconds), kept with the shot. A Character take
+// draws it itself from the shot's pose, expression and @handles (actions/shot.ts ownSheet).
 
 const Choice = z.object({
   expression: z.string().regex(/^expr-[a-z0-9-]{1,16}$/).optional(),
