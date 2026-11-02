@@ -10,7 +10,7 @@ import { JobStatus } from "@/features/wizard/components/job-status";
 import { BEAT_NAMES, FPS, keyBeats, type BeatName } from "@/lib/camera";
 import type { Job, Keyframes } from "@/lib/store";
 import { cn } from "@/lib/utils";
-import { cutKeys, fixKeyFace, rerollKey, saveCaption, setKeyBeats, uncutKeys } from "../actions/keyframes";
+import { cutKeys, fixKeyFace, keyHasFace, keyLine, rerollKey, saveCaption, setKeyBeats, uncutKeys } from "../actions/keyframes";
 import { ShotFrameContext } from "./shot-camera";
 
 const LABEL: Record<BeatName, string> = { start: "Start", then: "Then", end: "End" };
@@ -19,8 +19,9 @@ const LABEL: Record<BeatName, string> = { start: "Start", then: "Then", end: "En
 // its thumb (the stage capture or the painted key), the beat it shows and its caption. A beat dragged
 // onto another key swaps the two keys' beats and marks only them to paint again (One Shoot does it);
 // + and x add or remove a key (a camera moment, onKeys); Play cross-fades the keys at their frames on
-// a canvas, 24 fps, before a take is spent.
-export function KeyStrip(props: { projectId: string; keyframes: Keyframes | null; current: boolean; beatsChanged?: boolean; canCut?: boolean; frames: number[]; length: number; job?: Job; onKeys?: (frames: number[]) => Promise<unknown> }) {
+// a canvas, 24 fps, before a take is spent. Key 1 shows the line its paint opens with (who is on,
+// with their pose) before Shot; who is the stage's key, so the line is asked again when the cast changes.
+export function KeyStrip(props: { projectId: string; keyframes: Keyframes | null; current: boolean; beatsChanged?: boolean; canCut?: boolean; frames: number[]; length: number; job?: Job; who?: string; onKeys?: (frames: number[]) => Promise<unknown> }) {
   const k = props.keyframes;
   const beats = useContext(ShotFrameContext)?.beats;
   const [painted, setPainted] = useState(true);
@@ -29,6 +30,12 @@ export function KeyStrip(props: { projectId: string; keyframes: Keyframes | null
   const running = props.job?.status === "running";
   const busy = pending || running;
   const file = (f: string) => `/api/files/${props.projectId}/${f}`;
+  const [line, setLine] = useState<string | null>(null);
+  const [face, setFace] = useState(true);
+  useEffect(() => {
+    keyLine(props.projectId).then(setLine, () => setLine(null));
+    keyHasFace(props.projectId).then(setFace, () => setFace(true));
+  }, [props.projectId, props.who]);
   const act = (fn: () => Promise<unknown>) => start(() => fn().then(() => setError(null), (e: Error) => setError(e.message)));
 
   const map = k ? keyBeats(k.raw.length, beats, k.beatAt) : [];
@@ -214,6 +221,11 @@ export function KeyStrip(props: { projectId: string; keyframes: Keyframes | null
                 ) : (
                   <span className="text-xs text-muted-foreground">{cut ? "Cut: not in the take" : "New: Shot captures and paints it"}</span>
                 )}
+                {n === 0 && line && (
+                  <p className="text-[11px] leading-snug text-muted-foreground" title="The paint line: key 1 is painted with this first">
+                    {line}
+                  </p>
+                )}
                 {i >= 0 && stale(i) && <span className="font-mono text-[10px] text-primary">paints again</span>}
                 {i >= 0 && key && (
                   <>
@@ -222,9 +234,11 @@ export function KeyStrip(props: { projectId: string; keyframes: Keyframes | null
                       <Button size="icon-xs" variant="outline" aria-label={`Paint key ${n + 1} again`} title="Paint this key again with a new seed" disabled={busy} onClick={() => act(() => rerollKey(props.projectId, i))}>
                         <Dices />
                       </Button>
-                      <Button size="icon-xs" variant="outline" aria-label={`Fix the face in key ${n + 1}`} title="Repaint the face to match the character's sheet (its front close-up)" disabled={busy} onClick={() => act(() => fixKeyFace(props.projectId, i))}>
-                        <ScanFace />
-                      </Button>
+                      {face && (
+                        <Button size="icon-xs" variant="outline" aria-label={`Fix the face in key ${n + 1}`} title="Repaint the face to match the character's sheet (its front close-up)" disabled={busy} onClick={() => act(() => fixKeyFace(props.projectId, i))}>
+                          <ScanFace />
+                        </Button>
+                      )}
                       {props.canCut && i > 0 && i < k!.raw.length - 1 && (
                         <Button size="icon-xs" variant="outline" aria-label={`Cut the take at key ${n + 1}`} title={`End the take here, at frame ${f} (${((f + 1) / FPS).toFixed(1)} s): the keys after it go`} disabled={busy} onClick={() => act(() => cutKeys(props.projectId, i))}>
                           <Scissors />
@@ -254,19 +268,23 @@ export function KeyStrip(props: { projectId: string; keyframes: Keyframes | null
   );
 }
 
-// Saved when the field loses focus, only if it changed; empty means the take prompt skips this key.
+// Florence's description of the painted key, a check on what it shows, not the paint line. Saved when
+// the field loses focus, only if it changed; empty means the take prompt skips this key.
 function KeyCaption(props: { text: string; frame: number; disabled: boolean; onSave: (text: string) => void }) {
   const [text, setText] = useState(props.text);
   return (
-    <Textarea
-      aria-label={`What key ${props.frame} shows`}
-      value={text}
-      onChange={(e) => setText(e.target.value)}
-      onBlur={() => text.trim() !== props.text.trim() && props.onSave(text)}
-      placeholder="What this key shows (described after painting)"
-      disabled={props.disabled}
-      rows={3}
-      className="min-h-0 resize-none text-xs"
-    />
+    <label className="flex flex-col gap-0.5">
+      <span className="font-mono text-[10px] text-muted-foreground">Florence · check</span>
+      <Textarea
+        aria-label={`Florence's check: what key ${props.frame} shows`}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={() => text.trim() !== props.text.trim() && props.onSave(text)}
+        placeholder="What Florence sees in the painted key"
+        disabled={props.disabled}
+        rows={3}
+        className="min-h-0 resize-none text-xs"
+      />
+    </label>
   );
 }

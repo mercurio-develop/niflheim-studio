@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { chip } from "@/features/scene/components/chip";
 import { addCastMember, castToPlace } from "@/features/scene/actions/assets";
+import { keyLine } from "../actions/keyframes";
 import { setShotSize, shotSize } from "../actions/shots";
 import { SHOT_TYPES } from "../state";
 import { slug } from "../ingredients";
@@ -27,7 +28,8 @@ const EXAMPLES = ["stands still, breathing slowly", "looks around warily", "lowe
 // a gentle move), Camera (the presets the picture flies) and Says (who speaks, the words alone, and
 // whether they fit the shot). A roster character with a finished turnaround not on the stage gets
 // '+ place': it stands them on the floor beside the main character. The rest of the shot (beats,
-// chain, guide, frames, the sheet by hand) is under Optional details.
+// chain, guide, frames, the sheet by hand) is under Optional details. Empty, What happens starts as
+// key 1's paint line (who is on, with their pose), asked again when who is on changes.
 export function ShotRow(props: {
   projectId: string;
   move: string;
@@ -78,6 +80,11 @@ export function ShotRow(props: {
     setOpen(null);
     start(() => setShotSize(props.projectId, s).then(() => setError(null), (e: Error) => setError(e.message)));
   };
+  const onKey = props.cast.filter((x) => x.on).map((x) => x.id).join(",");
+  const [line, setLine] = useState<string | null>(null);
+  useEffect(() => {
+    keyLine(props.projectId).then(setLine, () => setLine(null));
+  }, [props.projectId, onKey, props.subject, props.move]);
   const sizeSpec = SIZES.find((x) => x.id === size);
   const mainOn = props.cast.find((x) => x.id === "main")?.on ?? false;
   const names = props.cast.filter((x) => x.on).map((x) => x.name);
@@ -110,7 +117,7 @@ export function ShotRow(props: {
         mentions={mentions}
         fileUrl={props.fileUrl}
         locked={props.locked}
-        placeholder={names.length > 1 ? `What happens: ${names[0]} and ${names[1]} face each other (@ names someone)` : `What happens: ${names[0] ?? "they"} stands still, breathing slowly (@ names someone)`}
+        placeholder={line ? `${line} What happens? (@ names someone)` : names.length > 1 ? `What happens: ${names[0]} and ${names[1]} face each other (@ names someone)` : `What happens: ${names[0] ?? "they"} stands still, breathing slowly (@ names someone)`}
       />
       {!props.start.trim() && (
         <div className="flex flex-wrap gap-1.5">

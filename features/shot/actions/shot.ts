@@ -98,10 +98,11 @@ function shotParts(p: ShotView, b: Beats, expression?: string): PromptParts {
   const who = name ?? shortName(about);
   const first = name && about && !about.toLowerCase().startsWith(name.toLowerCase()) ? `${name}, ${about},` : about || who;
   const said = (x: string[]) => x.filter(Boolean).join(" ");
+  const still = (x: string) => (p.guided ? noCamera(x) : x);
   return {
-    place: locked ?? `${FRAMING_WORDS[m?.framing ?? "painting"]}${place ? ` of ${clean(place)}` : ""}.`,
+    place: (locked && still(locked)) || `${FRAMING_WORDS[m?.framing ?? "painting"]}${place ? ` of ${clean(place)}` : ""}.`,
     who: pov ? `Seen through the eyes of ${first.replace(/,$/, "")}, who` : capital(first),
-    action: said([
+    action: still(said([
       `${clean(b.start)}.`,
       cast(p) ? `Also in the scene: ${cast(p)}.` : "",
       m?.walk ? "They walk steadily across the ground." : "",
@@ -111,10 +112,26 @@ function shotParts(p: ShotView, b: Beats, expression?: string): PromptParts {
       clean(b.end) ? `A moment later, ${who} ${clean(b.end)}.` : "",
       keysPhrase(p),
       expression ? `Their expression: ${expression}.` : "",
-    ]),
+    ])),
     line: said([p.says ?? "", voicePhrase(p)]),
     style: said([`One continuous take with no cuts, ${style}, consistent art style.`, focusPhrase(m)]),
   };
+}
+// The prompt of a take whose keyframes or clay clip carry the move says no move of its own: a
+// sentence or clause that moves the camera ("the camera pushes in slowly; they stand", "as the
+// camera eases back", "The shot ends closer on them") is left out, from a locked camera line, the
+// beats, the keys' captions or the parts as edited.
+const CAMERA = /\b(camera|push(es|ing)? in|pull(s|ing)? (back|out|away)|eases? (back|in)|zoom(s|ing)?|dolly|dollies|pan(s|ning)? (left|right|across)|tilt(s|ing)? (up|down)|ends closer|the shot ends)\b/i;
+function noCamera(text: string) {
+  return text
+    .replace(/,?\s*\bas the camera [^,.;]*/gi, "")
+    .split(/(?<=[.;!?])\s+/)
+    .filter((s) => !CAMERA.test(s))
+    .join(" ")
+    .replace(/(^|[.;!?]\s+),\s*/g, "$1")
+    .replace(/;\s*$/, ".")
+    .replace(/(^|[.!?]\s+)([a-z])/g, (_, a: string, c: string) => a + c.toUpperCase())
+    .trim();
 }
 const shotPrompt = (p: ShotView, b: Beats, expression?: string) => videoOf(shotParts(p, b, expression));
 // How they act and sound, said once per take; the look is left to the pictures, not repeated in words.
@@ -158,21 +175,39 @@ function onlyCast(p: Project, caption: string) {
 }
 // What the keys show, in order (Florence-2 captions, or the user's edits of them): the frame the take
 // starts on, passes through and ends on. Keys without a caption are skipped.
-function keysPhrase(p: Project) {
-  const c = namedCaptions(p).map((x) => x?.trim().replace(/[.\s]+$/, "")).filter((x) => x && namesSomeone(p, x) && onlyCast(p, x)) as string[];
+// A caption that names someone switched off (Florence-2 reads "a fox standing" off a key painted
+// before the fox left) is dropped as Florence said it, before namedCaptions can rename the fox.
+function keysPhrase(p: ShotView) {
+  const raw = p.keyframes?.captions ?? [];
+  const c = namedCaptions(p).map((x, i) => (namesOff(p, raw[i]) ? undefined : x?.trim().replace(/[.\s]+$/, ""))).filter((x) => x && namesSomeone(p, x) && onlyCast(p, x)) as string[];
   if (!c.length) return "";
   const lower = (x: string) => (/^(a|an|the) /i.test(x) ? x.charAt(0).toLowerCase() + x.slice(1) : x); // a name keeps its capital
   if (c.length === 1) return `At the start, ${lower(c[0])}.`;
   const middle = c.slice(1, -1).map((x) => ` Then, ${lower(x)}.`).join("");
   return `At the start, ${lower(c[0])}.${middle} By the end, ${lower(c.at(-1)!)}.`;
 }
+// The names and nouns of who the shot switched off, from the raw project (asShot forgets them);
+// one also said of who is on (two foxes, one off) is not one of them.
+function offWords(raw: Project) {
+  const noun = (prompt?: string) => shortName(prompt ?? "").split(/\s+/).at(-1);
+  const names = castNames(raw);
+  return (raw.shot?.off ?? []).flatMap((id) => {
+    if (id === "main") return [names.get("main"), raw.characterName, noun(raw.character.prompt)];
+    const a = raw.sceneAssets?.find((x) => x.id === id);
+    return [names.get(id), a?.name, noun(raw.cast?.find((m) => m.id === a?.cid)?.character.prompt ?? a?.prompt)];
+  }).map((w) => w?.trim().toLowerCase()).filter((w): w is string => !!w && w.length > 2 && w !== "character");
+}
+const word = (w: string) => new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}s?\\b`, "i");
+const namesOff = (p: ShotView, caption?: string | null) => !!caption && !!p.off?.some((w) => word(w).test(caption));
 // The project as a shot's prompts see it (asShot), with who it is about named as the roster names
 // them: the subject's (a cast member's name, an object's), else the main character's once renamed;
 // and the subject cast member's manner and voice. A line (Shot.line) is said by its speaker, who is
 // the subject of the take (with the main character out, the one the line names); their manner and
 // voice are the ones said. A speaker no longer in the shot hands the line to the subject (as the
 // shot row's Says select shows it).
-type ShotView = Project & { says?: string };
+// off: offWords, for keysPhrase. guided: a Camera take, whose keyframes or clay clip carry the move
+// (noCamera).
+type ShotView = Project & { says?: string; off?: string[]; guided?: boolean };
 function shotView(raw: Project): ShotView {
   const line = raw.shot?.line;
   const on = (who: string) => (who === "main" ? mainInShot(raw) : shotAssets(raw).some((a) => a.id === who && a.at));
@@ -180,7 +215,7 @@ function shotView(raw: Project): ShotView {
   const s = subjectOf(p);
   const member = s?.kind === "character" && s.cid ? p.cast?.find((m) => m.id === s.cid) : undefined;
   const name = (s ? (member?.name ?? s.name) : p.characterName)?.trim() || undefined;
-  const view: ShotView = { ...asShot(p), characterName: name, manner: (member ?? p).manner, voice: (member ?? p).voice };
+  const view: ShotView = { ...asShot(p), characterName: name, manner: (member ?? p).manner, voice: (member ?? p).voice, guided: (p.shot?.kind ?? suggestedKind(p)) === "camera", off: offWords(raw).filter((w) => !word(w).test(`${name ?? ""} ${asShot(p).character.prompt ?? ""}`)) };
   const text = line?.text.trim().replace(/^["“]+|["”]+$/g, "");
   if (!line || !text) return view;
   const who = on(line.who) ? line.who : (s?.id ?? "main");
@@ -282,7 +317,7 @@ async function keyFace(id: string, p: Project, ctx: { track: (jobId: string) => 
   const v = asShot(p);
   const face = expressionCell(v);
   const key = p.keyframes?.keys[0];
-  if (!face?.image || !key || !faceFixable(v)) return;
+  if (!face?.image || !key || !faceFixable(v, p)) return;
   if (p.shot?.keyFace?.key === key && p.shot.keyFace.expression === face.id) return;
   await ctx.progress(`Matching Key 1's face to ${face.label}`);
   const out = await matchFace(abs(id, key), abs(id, face.image), path.join(path.dirname(abs(id, key)), `face-${Date.now().toString(36)}`), ctx.track, face.label);
@@ -313,7 +348,7 @@ export async function promptParts(id: string, raw: unknown): Promise<PromptParts
   const saved = await getProject(id);
   if (!saved) throw new Error("Project not found.");
   const p: Project = ask.says && saved.shot ? { ...saved, shot: { ...saved.shot, line: ask.says.text ? ask.says : undefined } } : saved;
-  const v = shotView(p);
+  const v = { ...shotView(p), guided: ask.kind === "camera" };
   const beats = { start: resolveHandles(ask.beats.start, p.sceneAssets ?? []).text, then: ask.beats.then && resolveHandles(ask.beats.then, p.sceneAssets ?? []).text, end: ask.beats.end && resolveHandles(ask.beats.end, p.sceneAssets ?? []).text };
   let sheet: string | undefined;
   if (ask.kind === "character") {
@@ -429,6 +464,8 @@ async function shot(id: string, input: ReturnType<typeof Input.parse>, wait: boo
   const clipFile = cut && (input.draft ? await squeezeClip(cut, length, frames) : cut);
   const keyAt = (f: number) => (input.draft ? draftFrame(f, length, frames) : f);
   // Lightricks: never "clay", "3D" or "Unreal" in a Layout-to-Render prompt, or the take looks like the clip.
+  // A camera take (keys or clip) says no camera move, even in parts edited by hand (the line is said as written).
+  if (!sheet) for (const k of ["place", "who", "action", "style"] as const) if (parts[k]) parts[k] = noCamera(parts[k]!);
   const prompt = clip ? joinParts(parts).replace(/\b(clay|3D|Unreal)\b\s*/gi, "") : joinParts(parts);
   const names = castNames(p);
   const setup: TakeSetup = { in: [...names].filter(([i]) => !p.shot?.off?.includes(i) && (i === "main" || p.sceneAssets?.find((a) => a.id === i)?.at)).map(([, n]) => n), subject: subjectOf(p)?.name, expression, beats, kind, move: p.camera.move, seconds: Math.round((length / 24) * 10) / 10 };
@@ -602,6 +639,12 @@ export async function saveLine(id: string, raw: unknown) {
 }
 
 // Who can be in the shot by their roster names, for the shot row's cast chips.
+// Who and what is left out of the shot as saved, read by the stage capture (shot-keyframes.tsx)
+// after a toggle's save: server actions run in order, so it sees the toggle the page may not yet.
+export async function savedOff(id: string): Promise<string[]> {
+  return (await getProject(id))?.shot?.off ?? [];
+}
+
 export async function inShotNames(id: string): Promise<Record<string, string>> {
   const p = await getProject(id);
   return p ? Object.fromEntries(castNames(p)) : {};
