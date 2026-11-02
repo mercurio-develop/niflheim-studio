@@ -7,10 +7,11 @@ import { z } from "zod";
 import { REFERENCE_TYPES, referenceError } from "@/features/character/schemas";
 import { meshFromViews, paintViews } from "@/lib/asset-3d";
 import { cropBox, pngSize, removePrompt, type Box } from "@/lib/brush";
+import { DEFAULT_MOVE, home, poses, sees, type Vec } from "@/lib/camera";
 import { runWorkflow } from "@/lib/comfy";
 import { cancelJob, startJob, type JobCtx } from "@/lib/jobs";
-import { CID, getProject, projectDir, updateProject, type SceneAsset } from "@/lib/store";
-import { defaultHeight, viewImage } from "@/lib/progress";
+import { CID, getProject, projectDir, updateProject, type Project, type SceneAsset } from "@/lib/store";
+import { currentFill, defaultHeight, viewImage } from "@/lib/progress";
 import { mediumOf, STYLES, styleById } from "@/lib/styles";
 
 const capital = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
@@ -135,8 +136,35 @@ export async function makeAsset(id: string, form: FormData) {
   done(id);
 }
 
+// Where a new cast member stands: on the floor (y = 0) beside the main character, sideways to shot
+// 1's first camera, a body width or so to screen right (left when that falls out of frame), nearer
+// when neither side fits, a metre further back at a time when they are too tall for the frame there
+// (a person beside a fox in a low Long). With nobody placed, beside the painting's look point. No floor yet: unplaced.
+function castSpot(p: Project, height: number): Vec | undefined {
+  const cam = currentFill(p)?.camera;
+  if (!cam?.floor) return undefined;
+  const first = p.shots?.[0]?.id;
+  const move = (!first || p.activeShot === first ? p.camera : p.stash?.[first]?.camera) ?? DEFAULT_MOVE;
+  const look = home(cam).look;
+  const main = p.stage?.at ? { at: p.stage.at, height: p.stage.height, turn: p.stage.turn } : { at: [look[0], 0, look[2]] as Vec, height: 1.7, turn: 0 };
+  const view = poses(cam, main, { ...move, moments: undefined, walk: undefined }, [])[0] ?? { position: home(cam).position, target: look };
+  const f: Vec = [view.target[0] - view.position[0], 0, view.target[2] - view.position[2]];
+  const fl = Math.hypot(f[0], f[2]) || 1;
+  const right: Vec = [-f[2] / fl, 0, f[0] / fl];
+  const gap = 0.35 + 0.3 * (main.height + height);
+  const inView = (at: Vec) => sees(view, at, cam.fov, cam.aspect) && sees(view, [at[0], height, at[2]], cam.fov, cam.aspect);
+  const ahead: Vec = [f[0] / fl, 0, f[2] / fl];
+  for (const back of [0, 1, 2, 3, 4])
+    for (const k of [1, -1, 0.6, -0.6, 0.35, -0.35]) {
+      const at: Vec = [main.at[0] + right[0] * gap * k + ahead[0] * back, 0, main.at[2] + right[2] * gap * k + ahead[2] * back];
+      if (inView(at)) return at;
+    }
+  return [main.at[0] + right[0] * gap, 0, main.at[2] + right[2] * gap];
+}
+
 // A character made in the Character step, stood on the stage: its turnaround views (as they are
-// now) cut out into a card, like the main character's (about 10 s). Its prompt names it in shots.
+// now) cut out into a card, like the main character's (about 10 s), standing beside the main one in
+// shot 1's view (castSpot). Its prompt names it in shots.
 export async function addCastMember(id: string, rawCid: unknown) {
   const cid = z.string().regex(CID).refine((x) => x !== "c1", "The first character is already on the stage.").parse(rawCid);
   const p = await getProject(id);
@@ -152,7 +180,10 @@ export async function addCastMember(id: string, rawCid: unknown) {
   }
   if (!views.front || !views.side || !views.back) throw new Error(`Paint ${m.name}'s turnaround first (front, side and back).`);
   const aid = stamp();
-  const asset: SceneAsset = { id: aid, name: m.name, kind: "character", from: "cast", cid, prompt: m.character.prompt, image: views.front, views, height: defaultHeight(m.turnaround?.options), turn: 0 };
+  const height = defaultHeight(m.turnaround?.options);
+  const asset: SceneAsset = { id: aid, name: m.name, kind: "character", from: "cast", cid, prompt: m.character.prompt, image: views.front, views, height, turn: 0 };
+  const at = castSpot(p, height);
+  if (at) asset.at = at;
   await updateProject(id, (q) => void (q.sceneAssets = [...(q.sceneAssets ?? []), asset]));
   await startJob(id, jobKey(aid), (ctx) => build(id, aid, ctx), `Cutting out ${asset.name}`);
   done(id);
