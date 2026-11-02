@@ -94,32 +94,32 @@ export function namedCaptions(p: Pick<Project, "character" | "characterName" | "
 }
 
 const sentence = (x: string) => x.trim().replace(/[.\s]+$/, "");
+const capital = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
 const VIEWS = ["front", "three-quarter", "side", "back"];
-const ROW_NAMES = [["Sheet"], ["Top Row", "Bottom Row"], ["Top Row", "Middle Row", "Bottom Row"]];
 
-// The sheet said cell by cell. The model card's trained form is two labelled parts, "Reference
-// sheet:" (the cells) then "Generated video:" (what happens); each cell is named by its place and
-// kind as in the card's gallery ("**Top Row Left (Character):** ..."), so the model knows which
-// cell is which and the video can refer to them. items: what the character wears or carries, in
-// the order the sheet shows them.
+// The sheet said cell by cell, in the model card's two parts, "Reference sheet:" (the cells) then
+// "Generated video:" (what happens). Each cell is one plain sentence, in the sheet's order: the
+// card's labels ("**Top Row Left (Character):** ...") were painted into the take as written words
+// (358a0d3b03 take mvzjrhuw, "Top Row (Character)"); without them the same seed keeps the same face
+// and turnaround with no text (docs/decisions/sheet-text-off-screen.md). A negative prompt cannot
+// stop it: the distilled graph runs at CFG 1. items: what the character wears or carries, in the
+// order the sheet shows them.
 export function sheetPrompt(rows: SheetRows, who: SheetElement, props: SheetElement[], place?: string, items: string[] = []) {
   const lines = ["Reference sheet:"];
   const desc = who.description ? `, ${sentence(who.description)}` : "";
-  const names = ROW_NAMES[rows.length - 1] ?? ROW_NAMES[2];
-  for (const [r, row] of rows.entries()) {
-    const at = names[r];
+  for (const row of rows) {
     const faces = row.cells.filter((c) => c === "face").length;
-    if (faces) lines.push(`**${at} Left (Character):** ${faces > 1 ? `${faces} close-ups of the face` : "A close-up of the face"} of ${who.name}${faces > 1 ? ", from the front, three-quarter and side" : ""}${desc}.`);
+    if (faces) lines.push(`${faces > 1 ? `${faces} close-ups of the face` : "A close-up of the face"} of ${who.name}${faces > 1 ? ", from the front, three-quarter and side" : ""}${desc}.`);
     const shownItems = row.cells.filter((c) => c.startsWith("item")).map((c) => items[Number(c.slice(4)) - 1]).filter(Boolean);
-    if (shownItems.length) lines.push(`**${at} Right (Wardrobe and Props):** ${who.name}'s ${shownItems.join(" and ")}, each on its own.`);
-    if (row.cells.some((c) => VIEWS.includes(c))) lines.push(`**${at} (Character Turnaround):** ${who.name}, full body, seen from the front, three-quarter, side and back, the same look in every view${desc}.`);
+    if (shownItems.length) lines.push(`${capital(who.name)}'s ${shownItems.join(" and ")}, each on its own.`);
+    if (row.cells.some((c) => VIEWS.includes(c))) lines.push(`${capital(who.name)}, full body, seen from the front, three-quarter, side and back, the same look in every view${desc}.`);
     const shown = new Set(row.cells.filter((c) => c.startsWith("prop")).map((c) => Number(c.slice(4, c.indexOf(":"))) - 1));
     [...shown].forEach((i) => {
       const p = props[i];
       if (!p) return;
-      lines.push(`**${at} Right (${p.kind === "character" ? "Character" : "Object"}):** ${p.name}${p.description ? `, ${sentence(p.description)}` : ""}, seen from several angles.`);
+      lines.push(`${capital(p.name)}${p.description ? `, ${sentence(p.description)}` : ""}, seen from several angles.`);
     });
-    if (row.cells.includes("place")) lines.push(`**${at} (Setting):** ${place ? sentence(place) : "the place"}.`);
+    if (row.cells.includes("place")) lines.push(`${capital(place ? sentence(place) : "the place")}.`);
   }
   return lines.join("\n");
 }
