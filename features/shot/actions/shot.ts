@@ -15,7 +15,7 @@ import { allShots, getProject, projectDir, updateProject, type Project, type Tak
 import { styleById } from "@/lib/styles";
 import { DEFAULT_NEGATIVE, END_NEW_POSE_STRENGTH, END_STRENGTH, middleImageNode, shapeShot } from "../graph";
 import { asShot, beatsStale, keysProblem, subjectOf, suggestedKind } from "../state";
-import { addHandleImages, addIngredients, chainPairs, HANDLE_NODE, resolveHandles, firstAndLastKeys, firstKeyOnly, namedCaptions, sheetOnly, SHEET_FRAMES, SHEET_NODE, sheetPrompt, slug, whoOf, withSheet } from "../ingredients";
+import { addHandleImages, addIngredients, chainPairs, HANDLE_NODE, resolveHandles, firstAndLastKeys, firstKeyOnly, figureNouns, namedCaptions, sheetOnly, SHEET_FRAMES, SHEET_NODE, sheetPrompt, shortName, slug, whoOf, withSheet } from "../ingredients";
 import { expressionCell, faceFixable, matchFace } from "../face";
 import { renderSheet } from "@/features/turnaround/sheet";
 import { PYTHON } from "@/lib/python";
@@ -74,21 +74,27 @@ export type Beats = { start: string; then?: string; end?: string };
 // LTX reads one flowing paragraph in the present tense (its prompting guide): the shot and the
 // place, who it is and what they do first, what happens as the camera moves, how it ends and how
 // the frame ends, then the look. "One continuous take" keeps the move from cutting (04_shot proof 2).
+// Who it is about is said by their roster name (characterName, see shotView) with their prompt once,
+// then by name alone ("Ari runs", never "the character"); unnamed, by the start of their prompt.
 function shotPrompt(p: Project, b: Beats) {
   const style = styleById(p.set?.style || p.character.style).phrase;
   const m = p.camera;
   const pov = m?.framing === "pov";
   const clean = (x?: string) => x?.trim().replace(/[.\s]+$/, "");
   const locked = p.shot?.lockedCamera?.sentence; // a take's camera line, kept: only the action changes
+  const about = clean(p.character.prompt) ?? "";
+  const name = p.characterName;
+  const who = name ?? shortName(about);
+  const first = name && about && !about.toLowerCase().startsWith(name.toLowerCase()) ? `${name}, ${about},` : about || who;
   const lines = [
     locked ?? `${FRAMING_WORDS[m?.framing ?? "painting"]}${p.set?.prompt ? ` of ${clean(p.set.prompt)}` : ""}.`,
-    pov ? `Seen through the eyes of ${clean(p.character.prompt)}, who ${clean(b.start)}.` : `${capital(clean(p.character.prompt)!)} ${clean(b.start)}.`,
+    pov ? `Seen through the eyes of ${first.replace(/,$/, "")}, who ${clean(b.start)}.` : `${capital(first)} ${clean(b.start)}.`,
     cast(p) ? `Also in the scene: ${cast(p)}.` : "",
     m?.walk ? "They walk steadily across the ground." : "",
     poseOf(p, m?.pose) ? `They ${poseOf(p, m?.pose)}.` : "",
     m?.poseThen ? `Halfway through, they ${poseOf(p, m.poseThen) ?? "return to how they stood at first"}.` : "",
-    clean(b.then) ? `The character ${clean(b.then)}.` : "",
-    clean(b.end) ? `A moment later, the character ${clean(b.end)}.` : "",
+    clean(b.then) ? `${capital(who)} ${clean(b.then)}.` : "",
+    clean(b.end) ? `A moment later, ${who} ${clean(b.end)}.` : "",
     keysPhrase(p),
     voicePhrase(p),
     `One continuous take with no cuts, ${style}, consistent art style.`,
@@ -114,8 +120,10 @@ const cast = (p: Project) => {
   return (p.sceneAssets ?? [])
     .filter((a) => a.at && keys.some((k) => sees(k, [a.at![0], a.at![1] + a.height * 0.6, a.at![2]], cam!.fov, 768 / 448)))
     .map((a) => {
-      const about = a.kind === "character" ? (p.cast?.find((m) => m.id === a.cid)?.character.prompt ?? a.prompt) : a.prompt;
-      return about && about.toLowerCase() !== a.name.toLowerCase() ? `${a.name}, ${about}` : a.name;
+      const member = a.kind === "character" ? p.cast?.find((m) => m.id === a.cid) : undefined;
+      const name = member?.name ?? a.name;
+      const about = member?.character.prompt ?? a.prompt;
+      return about && !about.toLowerCase().startsWith(name.toLowerCase()) ? `${name}, ${about}` : (about ?? name);
     })
     .join("; ");
 };
@@ -124,18 +132,33 @@ const cast = (p: Project) => {
 const FIGURE = /\b(man|woman|boy|girl|person|people|child|kid|figure|character|creature|monster|animal|beast|he|she)\b/i;
 function namesSomeone(p: Project, caption: string) {
   // The character's own noun: the last word before what they have or wear ("troll", "fox", "keeper").
-  const noun = whoOf(p.character.prompt ?? "").name.split(/ (?:with|on|in|of|wearing|holding|carrying) /)[0].split(/\s+/).at(-1);
-  return FIGURE.test(caption) || (!!noun && new RegExp(`\\b${noun}`, "i").test(caption));
+  const noun = shortName(p.character.prompt ?? "").split(/\s+/).at(-1);
+  return FIGURE.test(caption) || (!!noun && new RegExp(`\\b${noun}`, "i").test(caption)) || (!!p.characterName && caption.toLowerCase().includes(p.characterName.toLowerCase()));
+}
+// A caption that still says a figure no one in the shot is ("an orc standing", left as said with two
+// characters on the stage) would paint them in: it is left out.
+function onlyCast(p: Project, caption: string) {
+  const said = [p.character.prompt, p.characterName, ...(p.sceneAssets ?? []).flatMap((a) => [a.name, a.prompt, p.cast?.find((m) => m.id === a.cid)?.character.prompt])].join(" ").toLowerCase();
+  return figureNouns(caption).every((w) => new RegExp(`\\b${w.replace(/s$/, "")}`).test(said));
 }
 // What the keys show, in order (Florence-2 captions, or the user's edits of them): the frame the take
 // starts on, passes through and ends on. Keys without a caption are skipped.
 function keysPhrase(p: Project) {
-  const c = namedCaptions(p).map((x) => x?.trim().replace(/[.\s]+$/, "")).filter((x) => x && namesSomeone(p, x)) as string[];
+  const c = namedCaptions(p).map((x) => x?.trim().replace(/[.\s]+$/, "")).filter((x) => x && namesSomeone(p, x) && onlyCast(p, x)) as string[];
   if (!c.length) return "";
-  const lower = (x: string) => x.charAt(0).toLowerCase() + x.slice(1);
+  const lower = (x: string) => (/^(a|an|the) /i.test(x) ? x.charAt(0).toLowerCase() + x.slice(1) : x); // a name keeps its capital
   if (c.length === 1) return `At the start, ${lower(c[0])}.`;
   const middle = c.slice(1, -1).map((x) => ` Then, ${lower(x)}.`).join("");
   return `At the start, ${lower(c[0])}.${middle} By the end, ${lower(c.at(-1)!)}.`;
+}
+// The project as a shot's prompts see it (asShot), with who it is about named as the roster names
+// them: the subject's (a cast member's name, an object's), else the main character's once renamed;
+// and the subject cast member's manner and voice.
+function shotView(p: Project): Project {
+  const s = subjectOf(p);
+  const member = s?.kind === "character" && s.cid ? p.cast?.find((m) => m.id === s.cid) : undefined;
+  const name = (s ? (member?.name ?? s.name) : p.characterName)?.trim() || undefined;
+  return { ...asShot(p), characterName: name, manner: (member ?? p).manner, voice: (member ?? p).voice };
 }
 const poseOf = (p: Project, id?: string) => p.poses?.find((x) => x.id === id)?.prompt;
 const capital = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
@@ -180,7 +203,7 @@ function sheetFor(p: Project, video: string, expression?: string) {
   const image = characterImage(p);
   if (sheet.source && image && sheet.source !== image) throw new Error("The character changed: Looks good on Character paints a new sheet, then recut on Scene.");
   const own = p.shot?.sheet;
-  const who = whoOf(p.character.prompt ?? "");
+  const who = p.characterName ? { name: p.characterName, description: p.character.prompt } : whoOf(p.character.prompt ?? "");
   // Numbered as the sheet drew them: the painted ones only (make_sheet.py's item1, item2...).
   const items = sheet.cells.filter((c) => c.kind === "item" && c.image).map((c) => c.label);
   const props = (own?.props ?? []).map((aid) => p.sceneAssets?.find((a) => a.id === aid)).filter(Boolean).map((a) => ({ name: a!.name, description: a!.prompt, kind: a!.kind }));
@@ -246,7 +269,7 @@ export async function videoLine(id: string, rawBeats: unknown, rawExpression?: u
   const expression = z.string().trim().max(60).optional().parse(rawExpression) || undefined;
   const p = await getProject(id);
   if (!p) throw new Error("Project not found.");
-  const line = shotPrompt(asShot(p), beats);
+  const line = shotPrompt(shotView(p), beats);
   return expression ? `${line} Their expression: ${expression}.` : line;
 }
 
@@ -326,9 +349,7 @@ async function shot(id: string, input: ReturnType<typeof Input.parse>, wait: boo
   // A character take is the sheet's trained length, from the sheet alone or from the first key too
   // (only when that key shows the same character: a key painted with someone else wins the face,
   // 05_submit take mvu4qdjl); a camera take follows every key over the move.
-  const subject = subjectOf(p);
-  const who = subject?.kind === "character" && subject.cid ? p.cast?.find((m) => m.id === subject.cid) : undefined;
-  const v = { ...asShot(p), manner: (who ?? p).manner, voice: (who ?? p).voice };
+  const v = shotView(p);
   // @handles in the beats: their pictures join the take's inputs and the prompt names them.
   const found = new Map<string, { name: string; file: string }>();
   const unknown = new Set<string>();
@@ -440,9 +461,7 @@ export async function chainSegments(id: string, raw: unknown) {
     }
     const q = await getProject(id);
     if (!q?.camera || !(await ctx.alive())) return;
-    const subject = subjectOf(q);
-    const who = subject?.kind === "character" && subject.cid ? q.cast?.find((m) => m.id === subject.cid) : undefined;
-    const v = { ...asShot(q), manner: (who ?? q).manner, voice: (who ?? q).voice };
+    const v = shotView(q);
     const say = (x?: string) => x && resolveHandles(x, q.sceneAssets ?? []).text;
     const out = abs(id, `shot/chain/${Date.now().toString(36)}`);
     await mkdir(out, { recursive: true });
