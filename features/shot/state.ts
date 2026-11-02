@@ -1,6 +1,6 @@
 import { frameCount } from "@/lib/camera";
 import { mainInShot, placementStale, sceneKey, shotAssets } from "@/lib/progress";
-import type { ShotPreset } from "@/lib/camera";
+import type { CameraMove, ShotPreset, Vec } from "@/lib/camera";
 import type { Project, ShotKind } from "@/lib/store";
 
 // What the Shots page and the take action both need to know about the active shot. Plain helpers
@@ -51,9 +51,20 @@ export function keysProblem(p: Project): string | null {
   return null;
 }
 
-// The kind a shot is suggested to be (decision 0014): still, close or first-person shots are about
-// the character; anything that moves through the set is about the camera.
-export const suggestedKind = (p: Project): ShotKind => ((p.camera?.move ?? "static") === "static" || ["close", "pov"].includes(p.camera?.framing ?? "") ? "character" : "camera");
+// The kind a shot is suggested to be (decision 0014, 11_simple one-guide): a walk or a moving camera is about the
+// camera (Layout-to-Render on the clay clip, with Key 1); a still, close or first-person shot that
+// stays on its mark is about the character (the Ingredients sheet, with Key 1, no clay clip).
+const walks = (m: CameraMove) => {
+  const at = (v?: Vec) => v?.join(",") ?? "";
+  if (m.walk && at(m.walk.from) !== at(m.walk.to)) return true;
+  return new Set((m.moments ?? []).map((x) => at(x.marks.main?.at)).filter(Boolean)).size > 1;
+};
+export const suggestedKind = (p: Project): ShotKind => {
+  const m = p.camera;
+  if (!m) return "character";
+  if (walks(m)) return "camera";
+  return m.move === "static" || ["close", "pov"].includes(m.framing ?? "") ? "character" : "camera";
+};
 
 // The shot presets: framing, camera move and what the actor does, chosen together with one click
 // (Camera, and New shot). They are the moves that held in the 05_submit tests: a standing actor
@@ -66,5 +77,5 @@ export const SHOT_TYPES: (ShotPreset & { label: string; line: string; kind: Shot
   { id: "across", label: "Walk across", line: "The painting's own view holds; they cross the frame.", framing: "painting", move: "static", amount: 0, seconds: 4, actor: "across", kind: "camera" },
   { id: "approach", label: "Approach", line: "They walk up to their mark as the camera eases back.", framing: "long", move: "pull", amount: 0.8, seconds: 4, actor: "approach", kind: "camera" },
   { id: "orbit", label: "Hero orbit", line: "The camera circles them, 30 degrees; they stand.", framing: "mid", move: "arc", amount: 30, seconds: 4, actor: "stands", kind: "camera" },
-  { id: "reaction", label: "Reaction", line: "Close on their face; the camera holds.", framing: "close", move: "static", amount: 0, seconds: 4, actor: "stands", kind: "camera" },
+  { id: "reaction", label: "Reaction", line: "Close on their face; the camera holds.", framing: "close", move: "static", amount: 0, seconds: 4, actor: "stands", kind: "character" },
 ];

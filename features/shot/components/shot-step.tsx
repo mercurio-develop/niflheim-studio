@@ -60,7 +60,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
   }, [beats.start, beats.then, beats.end]);
   const kind = props.shot?.kind ?? props.suggested;
   const [expression, setExpression] = useState(props.shot?.expression ?? "");
-  const [fromKey, setFromKey] = useState(false);
+  const [fromKey, setFromKey] = useState(true);
   const [line, setLine] = useState<string | undefined>(); // the Generated video line, edited for the next take only
   const own = props.shot?.sheet;
   const [pick, setPick] = useState<{ expression?: string; pose?: string; props: string[] }>({ expression: own?.expression, pose: own?.pose, props: own?.props ?? [] });
@@ -247,7 +247,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
         </Section>
 
         <Section id="keyframes" n="3" tone="bg-tone-lilac" title={character && !fromKey ? "Keyframes (optional)" : "Keyframes"}
-          line={character && !fromKey ? "A Character shot is guided by the character's sheet, so it needs no keyframes. Tick “Start from the first keyframe” in Takes to use the first one." : "This shot's camera move, painted at its key frames. LTX follows them, so the set, the character and the camera stay put. The keys after the first show What happens: when it changes, Generate paints them again."}
+          line={character && !fromKey ? "A Character shot is guided by the character's sheet, so it needs no keyframes. Tick “Start from the first keyframe” in Takes, Advanced to use the first one." : "This shot's camera move, painted at its key frames. LTX follows them, so the set, the character and the camera stay put. The keys after the first show What happens: when it changes, Generate paints them again."}
           summary={
             props.ready ? (
               <>
@@ -281,16 +281,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
           style={{ "--i": 3 } as React.CSSProperties}
         >
           <div className="flex flex-col gap-2 border-b pb-3">
-            <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label="What guides the takes">
-              <span className="mr-1 text-xs text-muted-foreground">Guided by</span>
-              {KINDS.map((x) => (
-                <button key={x.id} type="button" role="radio" aria-checked={kind === x.id} disabled={busy} onClick={() => run(() => setShotKind(props.projectId, x.id))} className={chip(kind === x.id)}>
-                  {x.label}
-                  {props.suggested === x.id && !props.shot?.kind ? " · suggested" : ""}
-                </button>
-              ))}
-            </div>
-            <p className="text-xs text-muted-foreground">{KINDS.find((x) => x.id === kind)!.line} One guide per take: the two are never mixed.</p>
+            <p className="text-xs text-muted-foreground">{KINDS.find((x) => x.id === kind)!.line}</p>
             {character &&
               (props.sheet ? (
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
@@ -322,10 +313,6 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
                       </div>
                     )}
                     <SentLine projectId={props.projectId} beats={beats} expression={expression} locked={props.shot?.lockedCamera?.sentence} edited={line} onEdit={setLine} />
-                    <label className="flex items-center gap-2 text-xs text-muted-foreground">
-                      <input type="checkbox" checked={fromKey} onChange={(e) => setFromKey(e.target.checked)} className="accent-primary" />
-                      Start from the first keyframe (only when it shows this same character; otherwise its face wins)
-                    </label>
                   </div>
                 </div>
               ) : (
@@ -357,18 +344,39 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
               ~{Math.round((expected * count) / 60)} min · {Math.round(seconds * 10) / 10} s each with sound
             </span>
             <span className="ml-auto text-xs text-muted-foreground">Shoot is on the picture above</span>
-            {needsKeys && (
-              <label className="flex w-full items-center gap-2 text-xs text-muted-foreground">
-                <input type="checkbox" checked={keysFirst} disabled={busy} onChange={(e) => setKeysFirst(e.target.checked)} className="accent-primary" />
-                Stop after the keyframes so I can check them (fix one in Keyframes, then Generate shoots)
-              </label>
-            )}
             {last?.setup && (
               <p className="w-full text-xs text-muted-foreground">
                 {pendingChanges.length ? <>Next take: <span className="text-foreground">{pendingChanges.join(" · ")}</span></> : "Same setup as the last take: a new seed only."}
               </p>
             )}
           </div>
+          <details className="border-b pb-3 text-xs">
+            <summary className="cursor-pointer text-muted-foreground hover:text-foreground">Advanced</summary>
+            <div className="mt-2 flex flex-col gap-2">
+              <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label="What guides the takes">
+                <span className="mr-1 text-muted-foreground">Guided by</span>
+                {KINDS.map((x) => (
+                  <button key={x.id} type="button" role="radio" aria-checked={kind === x.id} disabled={busy} onClick={() => run(() => setShotKind(props.projectId, x.id))} className={chip(kind === x.id)}>
+                    {x.label}
+                    {props.suggested === x.id && !props.shot?.kind ? " · suggested" : ""}
+                  </button>
+                ))}
+              </div>
+              <p className="text-muted-foreground">Chosen from the shot: moving and walking shots follow the move, close-ups and acting hold the sheet. One guide per take: the two are never mixed.</p>
+              {character && props.sheet && (
+                <label className="flex items-center gap-2 text-muted-foreground">
+                  <input type="checkbox" checked={fromKey} onChange={(e) => setFromKey(e.target.checked)} className="accent-primary" />
+                  Start from the first keyframe (only when it shows this same character; otherwise its face wins)
+                </label>
+              )}
+              {needsKeys && (
+                <label className="flex items-center gap-2 text-muted-foreground">
+                  <input type="checkbox" checked={keysFirst} disabled={busy} onChange={(e) => setKeysFirst(e.target.checked)} className="accent-primary" />
+                  Stop after the keyframes so I can check them (fix one in Keyframes, then Generate shoots)
+                </label>
+              )}
+            </div>
+          </details>
           {error && <p className="text-sm text-destructive">{error}</p>}
           <div className="grid gap-4 sm:grid-cols-2">
             {running && props.job && (
