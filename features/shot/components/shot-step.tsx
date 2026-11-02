@@ -17,6 +17,7 @@ import { shotCapturer, useCanCapture } from "./shot-keyframes";
 import { drawShotSheet, paintedFaces } from "../actions/sheet";
 import { chip } from "@/features/scene/components/chip";
 import { ShotList, type ShotListRow } from "./shot-list";
+import { ShotChain, useChain } from "./shot-chain";
 import { ShotRow, type Says } from "./shot-row";
 import { changes } from "../setup";
 import { lockTakeCamera, unlockCamera } from "../actions/camera-lock";
@@ -384,9 +385,16 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
     if (kindChosen) run(() => setShotKind(props.projectId, props.suggested));
   };
 
+  const chainView = useChain();
+
   return (
     <>
       <JobPoller running={running || props.keysRunning} />
+      {chainView && (
+        <div className="px-4 pt-6">
+          <ShotChain projectId={props.projectId} locked={running || props.keysRunning} version={`${props.shots.map((s) => `${s.id}${s.state}${s.key1}${s.chosen}${s.line}`).join(",")}|${takes.length}`} />
+        </div>
+      )}
       <div className="grid flex-1 items-start gap-6 px-4 py-6 lg:grid-cols-[17rem_minmax(0,1fr)_20rem]">
         <aside aria-label="Shots" className="nifl-enter flex min-w-0 flex-col gap-3 lg:sticky lg:top-4">
           <span className="font-mono text-xs text-muted-foreground">Shots · {props.shots.length}</span>

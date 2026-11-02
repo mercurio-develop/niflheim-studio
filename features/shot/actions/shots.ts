@@ -6,10 +6,11 @@ import { DEFAULT_MOVE, MOVES, presetMove, SIZES, sizeMove, type CameraMove, type
 import { currentFill, mainInShot, shotAssets } from "@/lib/progress";
 import { reelOrder } from "@/features/reel/clips";
 import { DEFAULT_NEGATIVE } from "../graph";
-import { castNames } from "../ingredients";
+import { castNames, slug } from "../ingredients";
 import { seedShot } from "./continuity";
 import { SHOT_TYPES, sizeOf, suggestedKind } from "../state";
-import { allShots, getProject, SHOT_FIELDS, updateProject, type Project, type ShotData } from "@/lib/store";
+import { allShots, getProject, reelTake, seamKey, SHOT_FIELDS, updateProject, type Join, type Project, type ShotData } from "@/lib/store";
+import type { ShotState } from "../components/shot-list";
 
 const done = (id: string) => {
   revalidatePath(`/p/${id}/scene`);
@@ -148,6 +149,48 @@ export async function chainLinks(id: string) {
   return links;
 }
 const pair = (n: number) => `${String.fromCharCode(65 + Math.min(n, 24))} → ${String.fromCharCode(66 + Math.min(n, 24))}`;
+
+// The Chain view (shot-chain.tsx): every shot in the reel's order with what it is made of (its
+// beats, pose and @props, key 1, the chosen take), and each link with its boundary frame: the
+// chosen take's last frame, which is the next shot's key 1 when that one was chained from it.
+export type ChainNode = { id: string; letter: string; name: string; active: boolean; size: SizeId | null; key1: string | null; beats: string[]; pose: string | null; props: string[]; takes: number; chosen: string | null; state: ShotState };
+export type ChainLink = { from: string; to: string; frame: string | null; strip: string | null; starts: boolean; join: Join; seam: "ready" | "render" | null };
+export async function chainShots(id: string): Promise<{ nodes: ChainNode[]; links: ChainLink[] }> {
+  const p = await getProject(id);
+  if (!p) throw new Error("Project not found.");
+  const byId = new Map(allShots(p).map((s) => [s.id, s]));
+  const shots = reelOrder(p).map((sid) => byId.get(sid)!);
+  const assets = p.sceneAssets ?? [];
+  const nodes = shots.map((s, i): ChainNode => {
+    const take = reelTake(s.shot);
+    const key1 = s.keyframes?.keys[0] ?? s.seededFrom?.frame ?? null;
+    const beats = s.shot?.beats ?? { start: s.shot?.action ?? "" };
+    const said = [beats.start, beats.then, beats.end].filter((b): b is string => !!b?.trim());
+    const handles = said.flatMap((b) => [...b.matchAll(/@([\w-]+)/g)].map((m) => assets.find((a) => slug(a.name) === slug(m[1]))?.name ?? m[1]));
+    const sheet = (s.shot?.sheet?.props ?? []).map((a) => assets.find((x) => x.id === a)?.name ?? a);
+    const running = s.active && p.jobs.shot?.status === "running";
+    return {
+      id: s.id, letter: String.fromCharCode(65 + Math.min(i, 25)), name: s.name, active: s.active, size: sizeOf(s.camera) ?? null, key1,
+      beats: said.map((b) => b.replace(/@([\w-]+)/g, "$1")), pose: p.poses?.find((x) => x.id === s.shot?.sheet?.pose)?.label ?? null,
+      props: [...new Set([...handles, ...sheet])].map((n) => `@${n.toLowerCase().trim().replace(/\s+/g, "-")}`),
+      takes: s.shot?.takes.length ?? 0, chosen: take?.strip ?? null,
+      state: running ? "running" : take ? "chosen" : s.shot?.takes.length ? "takes" : key1 ? "keys" : "empty",
+    };
+  });
+  const joins = p.reel?.joins ?? [];
+  const links = shots.slice(1).map((b, i): ChainLink => {
+    const a = shots[i];
+    const ta = reelTake(a.shot);
+    const tb = reelTake(b.shot);
+    const starts = !!ta && b.seededFrom?.shot === a.id && b.seededFrom.take === a.shot!.picked;
+    const join = joins[i] ?? "cut";
+    return {
+      from: a.id, to: b.id, frame: starts ? b.seededFrom!.frame : null, strip: ta?.strip ?? null, starts, join,
+      seam: join !== "seam" || !ta || !tb ? null : p.reel?.seams?.[seamKey(ta.video, tb.video)] ? "ready" : "render",
+    };
+  });
+  return { nodes, links };
+}
 
 // + Chain next: a new shot right after the active one, same camera and kind, that starts on the
 // last PNG of the active shot's picked take (else its newest): A_B hands B to B_C. Make all shots
