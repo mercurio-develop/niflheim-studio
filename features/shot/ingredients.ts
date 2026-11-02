@@ -52,17 +52,33 @@ export function whoOf(prompt: string): SheetElement {
 // and the take then plays that. When the caption does not say the character's own noun, its first
 // guess becomes the character's name and later mentions their noun. others: names on the stage
 // (props, cast) that are never swapped.
+// A word it has no list entry for ("an orc standing", "The gorilla is holding") is caught by what
+// a figure does after it, so the take never plays a creature nobody made.
 const GUESS = "dinosaur|dragon|lizard|reptile|creature|monster|animal|beast|cartoon character|character|figure|toy|doll|mascot|alien|troll|ogre|giant|robot|knight|man|woman|boy|girl|person|kid|child";
-export function nameInCaption(caption: string, prompt: string, others: string[] = []) {
-  const full = whoOf(prompt).name.split(/ (?:with|wearing|holding|carrying|in|on|of|who|that) /)[0];
+const DOING = "standing|sitting|walking|running|holding|facing|looking|wearing|carrying|jumping|kneeling|lying|crouching|perched|smiling|leaning|reaching|dancing|flying|raising";
+export function figureNouns(caption: string) {
+  const said = caption.matchAll(new RegExp(`\\b(?:a|an|the)\\s+(?:[\\w-]+\\s+){0,3}?([a-z-]+)\\s+(?:is\\s+|are\\s+)?(?:${DOING})\\b`, "gi"));
+  return [...new Set([...said].map((m) => m[1].toLowerCase()))].filter((w) => !/^(and|or|but|with|who|that|which|while|also|still|now)$/.test(w));
+}
+// "a hulking forest troll with mossy skin" -> "the hulking forest troll": how later mentions say them.
+export const shortName = (prompt: string) => whoOf(prompt).name.split(/ (?:with|wearing|holding|carrying|in|on|of|who|that) /)[0];
+// Who and what can be in a shot by the names the roster gives them (allCharacters): the main
+// character's own name once renamed, a cast member's, an object's; "main" first.
+export function castNames(p: Pick<Project, "character" | "characterName" | "cast" | "sceneAssets">): Map<string, string> {
+  const main = p.characterName?.trim() || shortName(p.character.prompt ?? "").replace(/^the /, "") || "The character";
+  return new Map([["main", main], ...(p.sceneAssets ?? []).map((a) => [a.id, p.cast?.find((m) => m.id === a.cid)?.name ?? a.name] as [string, string])]);
+}
+// name: their roster name ("Ari"), said for the first guess instead of what they look like.
+export function nameInCaption(caption: string, prompt: string, others: string[] = [], name?: string) {
+  const full = shortName(prompt);
   const noun = full.split(/\s+/).at(-1)?.toLowerCase();
-  if (!noun || noun === "character" || new RegExp(`\\b${noun}s?\\b`, "i").test(caption)) return caption;
+  if (!noun || noun === "character" || new RegExp(`\\b${noun}s?\\b`, "i").test(caption) || (name && caption.toLowerCase().includes(name.toLowerCase()))) return caption;
   const keep = new Set(others.map((x) => x.toLowerCase()));
-  const guesses = GUESS.split("|").filter((g) => !keep.has(g));
+  const guesses = [...new Set([...GUESS.split("|"), ...figureNouns(caption)])].filter((g) => !keep.has(g));
   const first = new RegExp(`\\b(?:a|an|the)\\s+(?:[\\w-]+\\s+){0,3}?(?:${guesses.join("|")})(s?)\\b`, "i");
   if (!first.test(caption)) return caption;
   const out = caption.replace(first, (m, s: string) => {
-    const said = s ? `the ${noun}s` : full;
+    const said = s ? `the ${noun}s` : (name ?? full);
     return /^[A-Z]/.test(m) ? said.charAt(0).toUpperCase() + said.slice(1) : said;
   });
   return out.replace(new RegExp(`\\b(${guesses.join("|")})(s?)\\b`, "gi"), (_m, _g, s: string) => noun + s);
@@ -70,11 +86,11 @@ export function nameInCaption(caption: string, prompt: string, others: string[] 
 
 // The keys' captions with the main character named; left as said when another character stands on
 // the stage (the creature in a caption may be them).
-export function namedCaptions(p: Pick<Project, "character" | "sceneAssets" | "keyframes">) {
+export function namedCaptions(p: Pick<Project, "character" | "characterName" | "sceneAssets" | "keyframes">) {
   const caps = p.keyframes?.captions ?? [];
   const assets = p.sceneAssets ?? [];
   if (assets.some((a) => a.kind === "character" && a.at)) return caps;
-  return caps.map((x) => (x ? nameInCaption(x, p.character.prompt ?? "", assets.map((a) => a.name)) : x));
+  return caps.map((x) => (x ? nameInCaption(x, p.character.prompt ?? "", assets.map((a) => a.name), p.characterName) : x));
 }
 
 const sentence = (x: string) => x.trim().replace(/[.\s]+$/, "");

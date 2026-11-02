@@ -44,7 +44,7 @@ type BeatId = (typeof BEATS)[number]["id"];
 // shot is the one Shot button of the shot, kept by the shot page and worn by the picture.
 export type ShotState = { label: string; busy: boolean; disabled: boolean; title: string; onShot: () => void };
 // face is the shot row's Face picker, kept by the shot page (the expression is the take's).
-export const ShotFrameContext = createContext<{ beats: Record<BeatId, string>; setBeat: (id: BeatId, v: string) => void; shot: ShotState; face?: React.ReactNode } | null>(null);
+export const ShotFrameContext = createContext<{ beats: Record<BeatId, string>; advanced?: boolean; setBeat: (id: BeatId, v: string) => void; shot: ShotState; face?: React.ReactNode } | null>(null);
 
 // The strip on the picture: start pose, the three lines, end pose. A line edits in place and frames
 // the end it belongs to (the first line the start, the last the end; the middle keeps the end shown).
@@ -90,7 +90,7 @@ function Strip(props: { assets: SceneAsset[]; fileUrl: (f: string) => string; en
   return (
     <div className="absolute inset-x-2 bottom-2 z-20 flex items-stretch gap-1.5" role="group" aria-label="The shot, start to end">
       {pose(props.start, props.end === 0, "Start pose", 0)}
-      {BEATS.map((b) => (
+      {(frame.advanced ? BEATS : [{ ...BEATS[0], label: "What happens" }]).map((b) => (
         <div key={b.id} className="min-w-0 flex-1 rounded-md border bg-background/80 px-2 py-1 text-xs backdrop-blur">
           <span className="block text-[10px] text-muted-foreground">{b.label}</span>
           {editing === b.id ? (
