@@ -28,6 +28,26 @@ const ACTIONS: { id: Action; label: string; verb: string; icon: typeof Replace; 
   { id: "remove", label: "Remove", verb: "Remove", icon: Trash2, tone: "text-tone-pink" },
 ];
 
+// What the editor works on and how it acts, when not the character: another picture (the set,
+// features/scene/components/set-editor.tsx) brings its own actions, part chips and frame. Forms
+// carry mask + box, and change + what (change), thing (add) or what (remove).
+export type EditorOps = {
+  noun: string; // "set": said in the tool hints and Restyle
+  frame: string; // the canvas's aspect and width classes
+  chips: string[]; // parts to offer before any are read from the picture
+  examples: { change: string; add: string };
+  mask: (part: string) => Promise<unknown>;
+  change: (form: FormData) => Promise<unknown>;
+  add: (form: FormData) => Promise<unknown>;
+  remove: (form: FormData) => Promise<unknown>;
+  restyle?: (style: string) => Promise<unknown>;
+  undo: () => Promise<unknown>;
+  redo?: () => Promise<unknown>;
+  cancel: (job: string) => Promise<unknown>;
+  savePart?: (form: FormData) => Promise<unknown>;
+  footer?: React.ReactNode; // in place of Looks good
+};
+
 // Edit the chosen character like Generative Fill. Left rail: the tool (Part or Paint make the
 // selection; Restyle repaints the whole character). Above the image: that tool's options.
 // Right: what happens (Change / Add object / Remove the selection, or Restyle).
@@ -45,6 +65,7 @@ export function Editor(props: {
   style: string;
   jobs: { mask?: Job; swap?: Job; tags?: Job; brush?: Job; restyle?: Job };
   cid?: string; // which character (default c1)
+  ops?: EditorOps; // another picture than the character
 }) {
   const [tool, setTool] = useState<Tool>("part");
   const [part, setPart] = useState<string | null>(null);
@@ -64,6 +85,22 @@ export function Editor(props: {
   const [pending, start] = useTransition();
   const selection = useRef<SelectionHandle>(null);
   const target = props.target ?? "character";
+  const pid = props.projectId;
+  const ops: EditorOps = props.ops ?? {
+    noun: "character",
+    frame: "aspect-[7/9] max-w-[min(100%,calc(70svh*7/9))]",
+    chips: FALLBACK,
+    examples: { change: "a red leather coat with brass buttons", add: "a black raven perched on the shoulder" },
+    mask: (name) => maskPart(pid, name, target, props.cid),
+    change: (form) => repaintSelection(pid, form, target, props.cid),
+    add: (form) => addSelection(pid, form, target, props.cid),
+    remove: (form) => removeSelection(pid, form, target, props.cid),
+    restyle: target === "character" ? (s) => restyleCurrent(pid, s, props.cid) : undefined, // a view keeps the character's style
+    undo: () => undo(pid, target, props.cid),
+    redo: () => redo(pid, target, props.cid),
+    cancel: (job) => cancel(pid, job, target, props.cid),
+    savePart: (form) => savePart(pid, form, target, props.cid),
+  };
 
   const is = (j?: Job) => j?.status === "running";
   const running = (["mask", "swap", "brush", "restyle", "tags"] as const).find((k) => is(props.jobs[k]));
@@ -71,7 +108,7 @@ export function Editor(props: {
   const filling = is(props.jobs.tags);
   const busy = pending || !!running;
   const file = (f: string) => `/api/files/${props.projectId}/${f}`;
-  const chips = props.version.tags?.length ? props.version.tags : naming ? [] : FALLBACK;
+  const chips = props.version.tags?.length ? props.version.tags : naming ? [] : ops.chips;
   const baseMask = part && props.version.parts[part] ? file(props.version.parts[part]) : undefined;
   const named = part && !edited ? part : null; // the selection is exactly a known part
   const current = ACTIONS.find((a) => a.id === action)!;
@@ -91,7 +128,7 @@ export function Editor(props: {
     setPart(name);
     setEdited(false);
     setTool("part");
-    if (!props.version.parts[name] && !filling) act(() => maskPart(props.projectId, name, target, props.cid));
+    if (!props.version.parts[name] && !filling) act(() => ops.mask(name));
   };
 
   // Cmd/Ctrl+Z and Shift+Cmd/Ctrl+Z walk the history, except while typing.
@@ -106,10 +143,11 @@ export function Editor(props: {
       if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "z") return;
       e.preventDefault();
       if (busy) return;
-      if (e.shiftKey && props.moves.redo !== null) act(() => redo(props.projectId, target, props.cid));
-      else if (!e.shiftKey && props.moves.undo !== null) act(() => undo(props.projectId, target, props.cid));
+      if (e.shiftKey && props.moves.redo !== null && ops.redo) act(ops.redo);
+      else if (!e.shiftKey && props.moves.undo !== null) act(ops.undo);
     },
-    [busy, props.moves.redo, props.moves.undo, props.projectId, props.cid, target],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- ops is rebuilt each render from these
+    [busy, props.moves.redo, props.moves.undo, props.projectId, props.cid, target, props.ops],
   );
   useEffect(() => {
     window.addEventListener("keydown", onKey);
@@ -142,19 +180,19 @@ export function Editor(props: {
   const submit = () => {
     if (blocked) return;
     act(async () => {
-      if (tool === "restyle") return restyleCurrent(props.projectId, style!, props.cid);
+      if (tool === "restyle") return ops.restyle?.(style!);
       const form = await selectionForm();
       if (action === "add") {
         form.set("thing", text);
-        return addSelection(props.projectId, form, target, props.cid).then(() => setText(""));
+        return ops.add(form).then(() => setText(""));
       }
       if (action === "remove") {
         form.set("what", named ?? "");
-        return removeSelection(props.projectId, form, target, props.cid);
+        return ops.remove(form);
       }
       form.set("change", text);
       form.set("what", named ?? "selection");
-      await repaintSelection(props.projectId, form, target, props.cid);
+      await ops.change(form);
       setText("");
     });
   };
@@ -165,7 +203,7 @@ export function Editor(props: {
     act(async () => {
       const form = await selectionForm();
       form.set("name", name);
-      await savePart(props.projectId, form, target, props.cid);
+      await ops.savePart?.(form);
       setPart(name);
       setEdited(false);
       setPartName("");
@@ -199,9 +237,9 @@ export function Editor(props: {
   const rail: [Tool, string, typeof Brush, string][] = [
     ["part", "Part", ScanSearch, "Select a part by name"],
     ["paint", "Paint", Brush, "Paint the selection (X switches add / erase)"],
-    ["restyle", "Restyle", Palette, "Repaint the whole character in another style"],
+    ["restyle", "Restyle", Palette, `Repaint the whole ${ops.noun} in another style`],
   ];
-  if (target !== "character") rail.pop(); // a view keeps the character's style
+  if (!ops.restyle) rail.pop();
 
   return (
     <Section
@@ -215,21 +253,23 @@ export function Editor(props: {
     >
       {/* Top bar: history and compare */}
       <div className="flex flex-wrap items-center gap-1.5">
-        <Button variant="ghost" size="sm" disabled={busy || props.moves.undo === null} onClick={() => act(() => undo(props.projectId, target, props.cid))} title="Undo (Ctrl/⌘ Z)">
+        <Button variant="ghost" size="sm" disabled={busy || props.moves.undo === null} onClick={() => act(ops.undo)} title="Undo (Ctrl/⌘ Z)">
           <Undo2 data-icon="inline-start" />
           Undo
         </Button>
-        <Button variant="ghost" size="sm" disabled={busy || props.moves.redo === null} onClick={() => act(() => redo(props.projectId, target, props.cid))} title="Redo (Shift Ctrl/⌘ Z)">
-          <Redo2 data-icon="inline-start" />
-          Redo
-        </Button>
+        {ops.redo && (
+          <Button variant="ghost" size="sm" disabled={busy || props.moves.redo === null} onClick={() => act(ops.redo!)} title="Redo (Shift Ctrl/⌘ Z)">
+            <Redo2 data-icon="inline-start" />
+            Redo
+          </Button>
+        )}
         {target === "character" && props.version.edit && (
           <Button variant="outline" size="sm" disabled={busy} onClick={() => act(() => rebuildStyle(props.projectId, props.cid))} title="Repaint the whole character in one style, so edited parts match the rest">
             <Layers data-icon="inline-start" />
             Rebuild in one style
           </Button>
         )}
-        {props.version.edit && props.version.parent !== undefined && (
+        {!props.ops && props.version.edit && props.version.parent !== undefined && (
           <Button variant="ghost" size="sm" disabled={busy} onClick={() => act(() => retryEdit(props.projectId, target, props.cid))} title="Run this change again from the version before, with a new seed">
             <RefreshCw data-icon="inline-start" />
             Try again
@@ -276,7 +316,7 @@ export function Editor(props: {
 
         {/* Canvas */}
         <div className="flex flex-col gap-3">
-          <div className="relative mx-auto aspect-[7/9] w-full max-w-[min(100%,calc(70svh*7/9))] overflow-hidden rounded-xl border bg-card">
+          <div className={cn("relative mx-auto w-full overflow-hidden rounded-xl border bg-card", ops.frame)}>
             <FadeImage key={shown} src={file(shown)} alt={props.version.label} className="absolute inset-0 h-full w-full object-cover" />
             {!running && !loading && (
               // Hidden, not unmounted, while Restyle is chosen, so the selection survives the switch.
@@ -312,7 +352,7 @@ export function Editor(props: {
                 message={loaderMessage}
                 startedAt={loader.startedAt}
                 expected={loaderExpected}
-                onCancel={running ? () => cancel(props.projectId, running, target, props.cid) : undefined}
+                onCancel={running ? () => ops.cancel(running) : undefined}
               />
             )}
           </div>
@@ -344,7 +384,7 @@ export function Editor(props: {
                         role="radio"
                         aria-checked={style === s.id}
                         disabled={s.id === props.style}
-                        title={s.id === props.style ? "The character's style now" : undefined}
+                        title={s.id === props.style ? `The ${ops.noun}'s style now` : undefined}
                         onClick={() => setStyle(s.id)}
                         className={cn(
                           "rounded-full border px-2.5 py-0.5 text-sm transition-colors disabled:cursor-default",
@@ -376,7 +416,7 @@ export function Editor(props: {
                         <span className="text-muted-foreground">{tool === "part" ? "Pick a part to select it" : "Paint over what you want to select"}</span>
                       )}
                     </p>
-                    {box && !named && (
+                    {box && !named && ops.savePart && (
                       <Button variant="ghost" size="sm" disabled={busy} onClick={() => setSaving(!saving)}>
                         Save as part
                       </Button>
@@ -496,10 +536,10 @@ export function Editor(props: {
                   <p className="text-sm leading-relaxed text-muted-foreground">
                     {style ? (
                       <>
-                        Repaints the whole character as <span className="text-foreground">{styleById(style).label}</span>. Undo brings this version back.
+                        Repaints the whole {ops.noun} as <span className="text-foreground">{styleById(style).label}</span>. Undo brings this version back.
                       </>
                     ) : (
-                      <>Now {styleById(props.style).label}. Pick another style above to repaint the whole character in it.</>
+                      <>Now {styleById(props.style).label}. Pick another style above to repaint the whole {ops.noun} in it.</>
                     )}
                   </p>
                 </div>
@@ -561,7 +601,7 @@ export function Editor(props: {
                         e.currentTarget.form?.requestSubmit();
                       }
                     }}
-                    placeholder={action === "change" ? "a red leather coat with brass buttons" : "a black raven perched on the shoulder"}
+                    placeholder={action === "change" ? ops.examples.change : ops.examples.add}
                     className="min-h-0 resize-none text-sm leading-relaxed placeholder:text-muted-foreground/70"
                   />
                 </div>
@@ -583,7 +623,8 @@ export function Editor(props: {
           )}
         </div>
       </div>
-      {target === "character" && !props.fresh && (
+      {ops.footer}
+      {!props.ops && target === "character" && !props.fresh && (
         <SectionFire hint={naming ? "Wait for the parts to be read" : filling ? "Wait for the part regions" : "Unlocks the turnaround. Generate there paints every side."}>
           <Button type="button" size="lg" disabled={busy || filling} onClick={() => act(() => acceptEdit(props.projectId, props.cid))}>
             {pending && !running ? <LoadingDots /> : null}

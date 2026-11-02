@@ -59,7 +59,13 @@ export type SetData = {
   count?: number; // how many options one Paint makes (2 or 4)
   image?: string; // the chosen painting
   stage?: { image: string; mesh: string; depth: string; fill?: StageFill };
+  edit?: SetEdit;
 };
+
+// The set editor's history (features/scene/actions/set-edit.ts): base is the painting it was
+// opened on, versions each edit's result, newest last (each also in options and paintings, so the
+// old picture stays one pick away). parts: masks found on the newest version (SAM 3), by name.
+export type SetEdit = { base: string; versions: { image: string; label: string }[]; parts?: Record<string, string> };
 
 // camera: the painting's camera in the levelled stage (floor at y = 0, metres); fills made before
 // the floor step (2026-10-27) have none and are shown as they were.
