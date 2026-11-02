@@ -223,8 +223,8 @@ export function StageSection(props: {
                 main={ready && at ? { cutouts: urlsOf(props.projectId, props.placement!.cutouts), at, height, turn } : null}
                 picked={pickedCharacter ? { kind: "main", id: "main" } : pickedAsset ? { kind: "asset", id: pickedAsset } : picked ? { kind: "block", id: picked } : null}
                 onPick={(x) => (x?.kind === "main" ? pickCharacter() : x?.kind === "asset" ? pickAsset(x.id) : pickBlock(x?.kind === "block" ? x.id : null))}
-                onMoveMain={(p, t) => (setAt(p), setTurn(t))}
-                onMoveAsset={(id, p, t) => spot(id, { at: p, turn: t })}
+                onMoveMain={(p, t, h) => (setAt(p), setTurn(t), setHeight(h))}
+                onMoveAsset={(id, p, t, h) => spot(id, { at: p, turn: t, height: h })}
                 onMoveBlock={(id, p) => change(id, { at: p })}
               />
             )}
