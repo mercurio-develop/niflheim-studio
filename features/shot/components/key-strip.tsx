@@ -20,7 +20,8 @@ const LABEL: Record<BeatName, string> = { start: "Start", then: "Then", end: "En
 // onto another key swaps the two keys' beats and marks only them to paint again (One Shoot does it);
 // + and x add or remove a key (a camera moment, onKeys); Play cross-fades the keys at their frames on
 // a canvas, 24 fps, before a take is spent. Key 1 shows the line its paint opens with (who is on,
-// with their pose) before Shot; who is the stage's key, so the line is asked again when the cast changes.
+// with their pose) before Shot; who is the stage's key, so the line is asked again when the cast, a pose
+// or a prop changes. Keys painted with another line than that (k.prompt opens with it) paint again.
 export function KeyStrip(props: { projectId: string; keyframes: Keyframes | null; current: boolean; beatsChanged?: boolean; canCut?: boolean; frames: number[]; length: number; job?: Job; who?: string; onKeys?: (frames: number[]) => Promise<unknown> }) {
   const k = props.keyframes;
   const beats = useContext(ShotFrameContext)?.beats;
@@ -33,16 +34,20 @@ export function KeyStrip(props: { projectId: string; keyframes: Keyframes | null
   const [line, setLine] = useState<string | null>(null);
   const [face, setFace] = useState(true);
   useEffect(() => {
-    keyLine(props.projectId).then(setLine, () => setLine(null));
-    keyHasFace(props.projectId).then(setFace, () => setFace(true));
+    let live = true;
+    keyLine(props.projectId).then((x) => live && setLine(x), () => live && setLine(null));
+    keyHasFace(props.projectId).then((x) => live && setFace(x), () => live && setFace(true));
+    return () => void (live = false);
   }, [props.projectId, props.who]);
   const act = (fn: () => Promise<unknown>) => start(() => fn().then(() => setError(null), (e: Error) => setError(e.message)));
 
   const map = k ? keyBeats(k.raw.length, beats, k.beatAt) : [];
   const [shown, setShown] = useOptimistic(map);
   const words = (b: BeatName | null) => (b ? beats?.[b]?.trim() ?? "" : "");
-  // A key paints again when the words it shows differ from the ones it was painted with.
-  const stale = (i: number) => (k?.painted?.[i] != null ? k.painted[i] !== words(shown[i] ?? null) : !!props.beatsChanged && i > 0);
+  // Who is on (with their pose) and the props changed since the keys were painted: every one paints again.
+  const whoChanged = !!k && !!line && !k.prompt.startsWith(line);
+  // A key paints again when the words it shows differ from the ones it was painted with, or who did.
+  const stale = (i: number) => (whoChanged && !!k?.keys[i]) || (k?.painted?.[i] != null ? k.painted[i] !== words(shown[i] ?? null) : !!props.beatsChanged && i > 0);
   const moveBeat = (from: number, to: number) => {
     if (!k || from === to || to === 0 || from === 0) return;
     const next = [...shown];
@@ -125,7 +130,7 @@ export function KeyStrip(props: { projectId: string; keyframes: Keyframes | null
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm font-medium">Keys</span>
         <span className="min-w-0 flex-1 font-mono text-[11px] text-muted-foreground">
-          {k ? (props.current ? "up to date" : props.beatsChanged ? "the beats changed: Shot paints the marked keys again" : "out of date: Shot paints them again") : "made by Shot"}
+          {k ? (whoChanged ? "who is on changed: Shot paints the marked keys again" : props.current ? "up to date" : props.beatsChanged ? "the beats changed: Shot paints the marked keys again" : "out of date: Shot paints them again") : "made by Shot"}
         </span>
         {k && (
           <>

@@ -29,7 +29,7 @@ const EXAMPLES = ["stands still, breathing slowly", "looks around warily", "lowe
 // whether they fit the shot). A roster character with a finished turnaround not on the stage gets
 // '+ place': it stands them on the floor beside the main character. The rest of the shot (beats,
 // chain, guide, frames, the sheet by hand) is under Optional details. Empty, What happens starts as
-// key 1's paint line (who is on, with their pose), asked again when who is on changes.
+// key 1's paint line (who is on, with their pose), asked again when who, a pose or a prop changes.
 export function ShotRow(props: {
   projectId: string;
   move: string;
@@ -82,9 +82,14 @@ export function ShotRow(props: {
   };
   const onKey = props.cast.filter((x) => x.on).map((x) => x.id).join(",");
   const [line, setLine] = useState<string | null>(null);
+  // Asked again at once when who is on changes (the toggle's save runs first: server actions run in
+  // order), and when a pose or a prop on the stage is saved (the bridge's stage).
+  const stage = props.camera?.stage;
   useEffect(() => {
-    keyLine(props.projectId).then(setLine, () => setLine(null));
-  }, [props.projectId, onKey, props.subject, props.move]);
+    let live = true;
+    keyLine(props.projectId).then((x) => live && setLine(x), () => live && setLine(null));
+    return () => void (live = false);
+  }, [props.projectId, onKey, props.subject, props.move, stage]);
   const sizeSpec = SIZES.find((x) => x.id === size);
   const mainOn = props.cast.find((x) => x.id === "main")?.on ?? false;
   const names = props.cast.filter((x) => x.on).map((x) => x.name);
