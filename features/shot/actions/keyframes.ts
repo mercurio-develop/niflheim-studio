@@ -73,6 +73,13 @@ function whoIsOn(p: Project, frame: number): On[] {
 const and = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
 const named = (on: On[]) => (on.length ? `On this shot: ${and(on.map((o) => (o.pose ? `${o.name} (${o.pose})` : o.name)))}, exactly as in the picture; nobody and nothing else.` : "Nobody is on this shot: add no one.");
 
+// Key 1's names line as the next paint will send it, for the key strip and What happens to show
+// before Shot (the raw project: whoIsOn reads who is off).
+export async function keyLine(id: string) {
+  const p = await load(id);
+  return named(whoIsOn(p, p.keyframes?.frames[0] ?? 0));
+}
+
 // The names first, then KEEP (a later key's beat takes its place, promptFor).
 function keyPrompt(p: Project, frame: number, note: string) {
   const style = styleById(p.set?.style || p.character.style).phrase;

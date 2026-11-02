@@ -80,6 +80,7 @@ export function ShotKeyframes(props: { projectId: string; set: SetData | null; p
         frames={keyFrames(move)}
         length={frameCount(move.seconds)}
         job={props.job}
+        who={key}
         onKeys={setKeys}
       />
       <ClayClip projectId={props.projectId} layout={props.layout} job={props.layoutJob} current={props.layout?.key === key} />
