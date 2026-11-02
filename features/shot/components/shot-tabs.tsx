@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import { Check, Link2, Pencil, Plus, X } from "lucide-react";
+import { ArrowLeftRight, Check, Link2, Pencil, Plus, X } from "lucide-react";
 import { MOVES, SIZES } from "@/lib/camera";
 import { cn } from "@/lib/utils";
-import { chainLinks, chainNext, deleteShot, newShot, renameShot, selectShot } from "../actions/shots";
+import { chainLinks, chainNext, deleteShot, newShot, renameShot, reverseOf, reverseShot, selectShot } from "../actions/shots";
 import { SHOT_TYPES } from "../state";
 
 export type ShotTab = { id: string; name: string; active: boolean; picked: boolean };
@@ -12,7 +12,8 @@ export type ShotTab = { id: string; name: string; active: boolean; picked: boole
 // The scene's shots as tabs: pick one to work on (its move, keyframes and takes), add one from a
 // size (presets and bare camera moves under More), rename or remove one. A dot marks a shot with a picked take, ready for the reel.
 // + Chain next adds the shot after the active one, starting on its take's last frame (B_C on A_B).
-export function ShotTabs(props: { projectId: string; shots: ShotTab[]; locked?: boolean; hasTake?: boolean }) {
+// Reverse, on a close-up of two, adds the same close-up after it on the other one speaking.
+export function ShotTabs(props: { projectId: string; shots: ShotTab[]; locked?: boolean; hasTake?: boolean; version?: string }) {
   const [adding, setAdding] = useState(false);
   const [bare, setBare] = useState(false); // the bare camera moves, under More
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -26,6 +27,10 @@ export function ShotTabs(props: { projectId: string; shots: ShotTab[]; locked?: 
   useEffect(() => {
     chainLinks(props.projectId).then(setLinks, () => setLinks({}));
   }, [props.projectId, shotKey, props.locked]);
+  const [reverse, setReverse] = useState<string | null>(null);
+  useEffect(() => {
+    reverseOf(props.projectId).then(setReverse, () => setReverse(null));
+  }, [props.projectId, shotKey, props.locked, props.version]);
   const active = props.shots.find((s) => s.active);
   const nextPair = (() => {
     const p = active && links[active.id];
@@ -102,6 +107,12 @@ export function ShotTabs(props: { projectId: string; shots: ShotTab[]; locked?: 
           <button type="button" disabled={busy || !props.hasTake} onClick={() => run(() => chainNext(props.projectId))} title={props.hasTake ? `A new shot after ${active.name} that starts on the last frame of its take` : "Shoot a take first: the next shot starts on its last frame"} className="flex items-center gap-1 rounded-full border border-dashed px-2.5 py-0.5 text-xs text-muted-foreground transition-colors hover:border-ring/60 hover:text-foreground disabled:opacity-50">
             <Link2 className="size-3" />
             Chain next {nextPair}
+          </button>
+        )}
+        {active && reverse && (
+          <button type="button" disabled={busy} onClick={() => run(() => reverseShot(props.projectId))} title={`The same close-up after ${active.name}, on ${reverse} speaking`} className="flex items-center gap-1 rounded-full border border-dashed px-2.5 py-0.5 text-xs text-muted-foreground transition-colors hover:border-ring/60 hover:text-foreground disabled:opacity-50">
+            <ArrowLeftRight className="size-3" />
+            Reverse on {reverse}
           </button>
         )}
       </div>
