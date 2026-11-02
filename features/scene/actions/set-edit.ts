@@ -167,3 +167,9 @@ export async function cancelSetEdit(id: string) {
   await cancelJob(id, KEY);
   done(id);
 }
+
+// The set editor's job, read by the editor itself while it runs (the scene page passes the set and
+// stage jobs only).
+export async function setEditJob(id: string) {
+  return (await getProject(id))?.jobs[KEY] ?? null;
+}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
-import { ArrowRight, ImageUp, TriangleAlert } from "lucide-react";
+import { ArrowRight, Brush, ImageUp, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { FadeImage } from "@/components/fade-image";
@@ -15,6 +15,7 @@ import { paintSet, pickSet, uploadSet } from "../actions/scene";
 import { composeSetPrompt } from "../prompt";
 import { SCENE_TEMPLATES } from "../templates";
 import { chip } from "./chip";
+import { SetEditor } from "./set-editor";
 
 
 // Describe the place (or upload your own painting), then pick one of 2 or 4 paintings; picking
@@ -39,6 +40,17 @@ export function DescribeSection(props: { projectId: string; set: SetData | null;
   const painting = running && !!props.job?.detail?.startsWith("Painting");
   const options = s?.options ?? [];
   const earlier = (s?.paintings ?? []).filter((p) => !options.includes(p));
+  // The picked picture opens the character editor (set-editor.tsx); only PNG pictures can be edited.
+  const [editing, setEditing] = useState(false);
+  const editable = !!s?.image && /\.png$/.test(s.image);
+  const editButton = (p: string) =>
+    s?.image === p &&
+    editable && (
+      <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setEditing(true)} className="absolute top-2 right-2 bg-background/80 backdrop-blur">
+        <Brush data-icon="inline-start" />
+        Edit
+      </Button>
+    );
 
   return (
     <Section
@@ -178,21 +190,23 @@ export function DescribeSection(props: { projectId: string; set: SetData | null;
           <div className={cn("grid gap-3", (painting ? count : options.length) === 2 ? "sm:grid-cols-2" : "grid-cols-2")}>
             {(painting ? Array.from({ length: count }, () => "") : options).map((p, i) =>
               p ? (
-                <button
-                  key={p}
-                  data-land
-                  type="button"
-                  disabled={busy}
-                  onClick={() => run(() => pickSet(props.projectId, p))}
-                  className={cn("group relative overflow-hidden rounded-lg border bg-card transition-colors hover:border-ring/60", s?.image === p && "border-primary")}
-                  aria-label={s?.image === p ? "Chosen painting" : `Use option ${i + 1}`}
-                >
-                  <FadeImage src={file(p)} alt={`Set option ${i + 1}`} className="aspect-[7/4] w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]" />
-                  <span className="absolute inset-x-2 bottom-2 flex items-center justify-between">
-                    <span className="rounded border bg-background/80 px-1.5 font-mono text-[11px] text-muted-foreground backdrop-blur">{s?.image === p ? "chosen" : `0${i + 1}`}</span>
-                    <span className="rounded-md bg-primary px-2 py-0.5 text-xs font-medium text-primary-foreground opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">Build this stage</span>
-                  </span>
-                </button>
+                <div key={p} className="relative">
+                  <button
+                    data-land
+                    type="button"
+                    disabled={busy}
+                    onClick={() => run(() => pickSet(props.projectId, p))}
+                    className={cn("group relative w-full overflow-hidden rounded-lg border bg-card transition-colors hover:border-ring/60", s?.image === p && "border-primary")}
+                    aria-label={s?.image === p ? "Chosen painting" : `Use option ${i + 1}`}
+                  >
+                    <FadeImage src={file(p)} alt={`Set option ${i + 1}`} className="aspect-[7/4] w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]" />
+                    <span className="absolute inset-x-2 bottom-2 flex items-center justify-between">
+                      <span className="rounded border bg-background/80 px-1.5 font-mono text-[11px] text-muted-foreground backdrop-blur">{s?.image === p ? "chosen" : `0${i + 1}`}</span>
+                      <span className="rounded-md bg-primary px-2 py-0.5 text-xs font-medium text-primary-foreground opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">Build this stage</span>
+                    </span>
+                  </button>
+                  {editButton(p)}
+                </div>
               ) : (
                 <div key={i} className="nifl-loading aspect-[7/4] rounded-lg border border-primary/20" />
               ),
@@ -201,21 +215,27 @@ export function DescribeSection(props: { projectId: string; set: SetData | null;
         </div>
       )}
 
+      {editing && s?.image && editable && (
+        <SetEditor projectId={props.projectId} set={s} style={props.style} onClose={() => setEditing(false)} />
+      )}
+
       {!!earlier.length && (
         <div className="flex flex-col gap-3">
           <SectionTitle n="" tone="bg-tone-yellow" title="Earlier paintings" line="Pick one to build its stage instead." />
           <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
             {[...earlier].reverse().map((p) => (
-              <button
-                key={p}
-                type="button"
-                disabled={busy}
-                onClick={() => run(() => pickSet(props.projectId, p))}
-                className={cn("group relative overflow-hidden rounded-md border bg-card transition-colors hover:border-ring/60", s?.image === p && "border-primary")}
-                aria-label={s?.image === p ? "Chosen painting" : "Use this painting"}
-              >
-                <FadeImage src={file(p)} alt="" className="aspect-[7/4] w-full object-cover" />
-              </button>
+              <div key={p} className="relative">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => run(() => pickSet(props.projectId, p))}
+                  className={cn("group relative w-full overflow-hidden rounded-md border bg-card transition-colors hover:border-ring/60", s?.image === p && "border-primary")}
+                  aria-label={s?.image === p ? "Chosen painting" : "Use this painting"}
+                >
+                  <FadeImage src={file(p)} alt="" className="aspect-[7/4] w-full object-cover" />
+                </button>
+                {editButton(p)}
+              </div>
             ))}
           </div>
         </div>
