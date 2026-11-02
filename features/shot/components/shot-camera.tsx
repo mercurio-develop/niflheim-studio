@@ -49,9 +49,10 @@ export type ShotState = { label: string; busy: boolean; disabled: boolean; missi
 // advanced is the shot's one Advanced fold: the three beats, the camera's More, Fly, moments and
 // Shoot the pair here; onAdvanced opens or closes it from the picture.
 // onCamera hands the composer (shot-row.tsx) what only the picture holds: the shot's assets for its
-// @ list, and the preset the camera wears with a way to pick another.
+// @ list, and the preset the camera wears with a way to pick another. onBlock hands Shoot the one line of
+// what the keys hold it back for (a painted key that shows someone who is off), null when nothing.
 export type CameraBridge = { assets: SceneAsset[]; preset?: string; ready: boolean; apply: (id: string) => void; thumbs: ThumbStage | null; stage: string }; // stage: the saved move and props, a version for the paint line
-export const ShotFrameContext = createContext<{ beats: Record<BeatId, string>; advanced?: boolean; onAdvanced?: (open: boolean) => void; setBeat: (id: BeatId, v: string) => void; shot: ShotState; onCamera?: (c: CameraBridge) => void } | null>(null);
+export const ShotFrameContext = createContext<{ beats: Record<BeatId, string>; advanced?: boolean; onAdvanced?: (open: boolean) => void; setBeat: (id: BeatId, v: string) => void; shot: ShotState; onCamera?: (c: CameraBridge) => void; onBlock?: (why: string | null) => void } | null>(null);
 
 // The strip on the picture: start pose, the three lines, end pose. A line edits in place and frames
 // the end it belongs to (the first line the start, the last the end; the middle keeps the end shown).

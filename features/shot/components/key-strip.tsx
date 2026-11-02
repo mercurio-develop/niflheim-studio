@@ -32,7 +32,9 @@ const says = (w: string, text: string) => new RegExp(`\\b${w.replace(/[.*+?^${}(
 // capture and the painted frame.
 export function KeyStrip(props: { projectId: string; keyframes: Keyframes | null; current: boolean; beatsChanged?: boolean; canCut?: boolean; frames: number[]; length: number; job?: Job; who?: string; onKeys?: (frames: number[]) => Promise<unknown> }) {
   const k = props.keyframes;
-  const beats = useContext(ShotFrameContext)?.beats;
+  const frameCtx = useContext(ShotFrameContext);
+  const beats = frameCtx?.beats;
+  const onBlock = frameCtx?.onBlock;
   const [painted, setPainted] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -63,6 +65,14 @@ export function KeyStrip(props: { projectId: string; keyframes: Keyframes | null
   const stale = (i: number) => (whoChanged && !!k?.keys[i]) || (k?.painted?.[i] != null ? k.painted[i] !== words(shown[i] ?? null) : !!props.beatsChanged && i > 0);
   // Who is off that key i's Florence line still names (the roster name, as the frame says it).
   const offIn = (i: number) => (k?.keys[i] && k.captions?.[i] ? off.filter((n) => offWords(n).some((w) => says(w, k.captions![i]!))) : []);
+  // Shoot stays off while a painted key that will not paint again still shows someone who is off
+  // (a stale one is painted again by Shot itself): the first such key, what it shows and the fix.
+  const blocked = (k?.frames ?? []).map((_, i) => i).find((i) => offIn(i).length > 0 && !stale(i));
+  const block = blocked === undefined ? null : `Key ${props.frames.indexOf(k!.frames[blocked]) + 1} still shows ${offIn(blocked).join(", ")}, who is off: paint it again (the dice) or fix Florence's line`;
+  useEffect(() => {
+    onBlock?.(block);
+  }, [onBlock, block]);
+  useEffect(() => () => onBlock?.(null), [onBlock]);
   const [flipped, setFlipped] = useState<number[]>([]);
   const flip = (i: number) => setFlipped((xs) => (xs.includes(i) ? xs.filter((x) => x !== i) : [...xs, i]));
   const moveBeat = (from: number, to: number) => {
@@ -260,6 +270,11 @@ export function KeyStrip(props: { projectId: string; keyframes: Keyframes | null
                   </p>
                 )}
                 {i >= 0 && stale(i) && <span className="font-mono text-[10px] text-primary">paints again</span>}
+                {shows.length > 0 && !stale(i) && (
+                  <p role="alert" className="text-[11px] leading-snug text-destructive">
+                    Shows {shows.join(", ")}, who is off: Shoot waits. Paint it again (the dice) or fix Florence&apos;s line below if it is wrong.
+                  </p>
+                )}
                 {i >= 0 && key && (
                   <>
                     <KeyCaption key={`${raw}-${k!.captions?.[i] ?? ""}`} text={k!.captions?.[i] ?? ""} frame={f} disabled={busy} onSave={(t) => act(() => saveCaption(props.projectId, i, t))} />

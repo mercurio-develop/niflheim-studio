@@ -161,7 +161,9 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
   // Out-of-date keys are drawn and painted by Generate itself; a sheet take needs a sheet.
   const needsKeys = !character || fromKey;
   const canDraw = useCanCapture();
-  const missing = shootMissing({ kind, fromKey, keysReady: props.ready, canDraw, action: beats.start, sheet: !!props.sheet, anyoneIn: inShot.some((x) => x.on) });
+  // What the keys hold Shoot back for (key-strip.tsx: a painted key that shows someone who is off).
+  const [keyBlock, setKeyBlock] = useState<string | null>(null);
+  const missing = shootMissing({ kind, fromKey, keysReady: props.ready, canDraw, action: beats.start, sheet: !!props.sheet, anyoneIn: inShot.some((x) => x.on) }) ?? (needsKeys ? keyBlock : null);
   const canGenerate = !busy && !props.keysRunning && !missing;
   const last = takes.at(-1);
   const now: TakeSetup = { in: inShot.filter((x) => x.on).map((x) => x.name), subject: inShot.find((x) => x.id === subject)?.name, expression: expression || undefined, beats: { start: beats.start, then: beats.then || undefined, end: beats.end || undefined }, kind, move: props.move, seconds: Math.round(props.seconds * 10) / 10 };
@@ -235,6 +237,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
     setBeat: (id: "start" | "then" | "end", v: string) => setBeats((b) => ({ ...b, [id]: v })),
     shot: { label: phase ?? (running ? "Shooting…" : keysFirst && needsKeys && !props.ready ? "Paint frames" : "Shot"), busy: (pending && !running) || !!phase, disabled: !canGenerate, missing, title: missing ?? `Draws and paints what is out of date (the frames, the camera guide), then shoots the takes: ${cost}`, onShot: () => generate(count), onDraft: () => generate(1, undefined, true), draftTitle: `One quick take at half size and about half the frames, to check the move before the full render; Shoot full on its card reruns it at 768x448 with the same seed`, count, onCount: setCount, cost },
     onCamera: setCamera,
+    onBlock: setKeyBlock,
   };
 
   // Optional details (shot-row.tsx): what most shots leave alone, one part open at a time. Selected:
