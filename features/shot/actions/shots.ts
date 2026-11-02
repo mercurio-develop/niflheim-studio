@@ -27,6 +27,12 @@ function idle(p: Project) {
   if (busy) throw new Error("Wait for the running job to finish before changing shots.");
 }
 
+// Switching shots moves only SHOT_FIELDS: the stage (painting, mesh, fill), the set and who stands
+// where are the episode's, one for every shot; a shot only turns people and props off (shot.off).
+type Episode = "stage" | "set" | "blocks" | "sceneAssets" | "character" | "mesh";
+const episodeStays: Extract<(typeof SHOT_FIELDS)[number], Episode> extends never ? true : never = true;
+void episodeStays;
+
 function park(q: Project) {
   const data = Object.fromEntries(SHOT_FIELDS.map((f) => [f, q[f]])) as ShotData;
   q.stash = { ...q.stash, [q.activeShot!]: data };
