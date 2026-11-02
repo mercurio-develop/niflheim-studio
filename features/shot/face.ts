@@ -25,9 +25,15 @@ export const expressionCell = (p: Project) => {
 // The face every key is matched to: the shot's painted expression, else the sheet's front close-up.
 export const faceReference = (p: Project) => expressionCell(p)?.image ?? p.sheet?.cells.find((c) => c.id === "face-front")?.image;
 
+// The sheet's front close-up: the face a continued shot's key 1 is matched back to, so the identity
+// comes from the sheet every shot and only the position from the previous take's last frame.
+export const sheetFace = (p: Project) => p.sheet?.cells.find((c) => c.id === "face-front")?.image;
+
 // Only with the main character alone on the stage: with others there, SAM3 finds their heads too
 // and every one would get the main character's face.
-export const faceFixable = (p: Project) => !!faceReference(p) && !(p.sceneAssets ?? []).some((a) => a.kind === "character" && a.at);
+const alone = (p: Project) => !(p.sceneAssets ?? []).some((a) => a.kind === "character" && a.at);
+export const faceFixable = (p: Project) => !!faceReference(p) && alone(p);
+export const faceAnchorable = (p: Project) => !!sheetFace(p) && alone(p);
 
 // With an expression (Key 1 of a Character take) the face takes image 2's expression too.
 const withExpression = (word: string) =>

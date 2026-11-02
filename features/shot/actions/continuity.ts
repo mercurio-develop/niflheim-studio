@@ -10,6 +10,7 @@ import { previousInReel } from "@/features/reel/clips";
 import { allShots, getProject, projectDir, updateProject, type Project, type ShotData } from "@/lib/store";
 import { PYTHON } from "@/lib/python";
 import { startJob } from "@/lib/jobs";
+import { faceAnchorable, matchFace, sheetFace } from "../face";
 
 const run = promisify(execFile);
 const LAST_FRAME = path.join(/* turbopackIgnore: true */ process.cwd(), "scripts", "last_frame.py");
@@ -34,7 +35,7 @@ function lastMarks(m?: CameraMove): Record<string, Mark> {
 }
 
 // The active shot starts where the previous one ended: that take's last frame becomes key 1 (no
-// repaint, and the later keys are painted to match it), and the first moment's marks are the
+// repaint but its face matched to the sheet's front close-up, and the later keys are painted to match it), and the first moment's marks are the
 // previous shot's last ones. Make the keyframes after this, so they are captured from those marks.
 export async function continueFromPrevious(id: string) {
   const p = await getProject(id);
@@ -47,7 +48,9 @@ export async function continueFromPrevious(id: string) {
 
 // Shot `target` (active or stashed) starts on the last frame of shot `from`'s picked take, else its
 // newest: B_C on A_B's end, C_D on B_C's. The frame is grabbed in the keyframes job (a second, but
-// never inside the request); the job's lock also keeps it from racing a keyframe paint.
+// never inside the request); the job's lock also keeps it from racing a keyframe paint. Its face is
+// matched to the sheet's face-front, not left as the previous take drew it: a chain that hands on its
+// own face drifts a little more every shot (_mw/10_takes/output/drift.md). No head found keeps the frame.
 export async function seedShot(id: string, target: string, from: string) {
   const p = await getProject(id);
   if (!p?.shots?.some((s) => s.id === target) || target === from) throw new Error("No such shot.");
@@ -61,6 +64,12 @@ export async function seedShot(id: string, target: string, from: string) {
     await mkdir(path.dirname(frame), { recursive: true });
     await run(PYTHON, ["-I", LAST_FRAME, path.join(projectDir(id), video), frame]);
     if (!(await ctx.alive())) return;
+    let key = frame;
+    if (faceAnchorable(p)) {
+      await ctx.progress("Matching the face in the last frame to the sheet");
+      key = (await matchFace(frame, path.join(projectDir(id), sheetFace(p)!), frame.replace(/\.png$/, "-face"), ctx.track)) ?? frame;
+      if (!(await ctx.alive())) return;
+    }
     const marks = lastMarks(src.camera);
     await updateProject(id, (q) => {
       const data: ShotData = q.activeShot === target ? q : (q.stash?.[target] ?? {});
@@ -70,7 +79,7 @@ export async function seedShot(id: string, target: string, from: string) {
         m.moments = ms[0]?.frame === 0 ? [{ ...ms[0], marks: { ...ms[0].marks, ...marks } }, ...ms.slice(1)] : [{ frame: 0, marks }, ...ms];
       }
       data.camera = m;
-      data.seededFrom = { shot: from, take, frame: path.relative(projectDir(id), frame) };
+      data.seededFrom = { shot: from, take, frame: path.relative(projectDir(id), key) };
       if (q.activeShot !== target) q.stash = { ...q.stash, [target]: data };
     });
   }, "Taking the last frame of the shot before");
