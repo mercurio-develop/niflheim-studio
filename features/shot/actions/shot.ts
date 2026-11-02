@@ -143,7 +143,7 @@ const Input = z
   .object({ line: z.string().trim().min(1).max(4000).optional(), action: z.string().trim().max(500).optional(), beats: z.object({ start: Beat, then: Beat.optional(), end: Beat.optional() }).optional(), tries: z.number().int().min(1).max(4).optional(), expression: z.string().trim().max(60).optional(), fromKey: z.boolean().optional(), seed: z.number().int().min(0).max(2 ** 31).optional(), keysOnly: z.boolean().optional() })
   .transform((x) => {
     const beats: Beats = x.beats ?? { start: x.action ?? "" };
-    return { line: x.line, beats, action: [beats.start, beats.then, beats.end].map((s) => s?.trim()).filter(Boolean).join(", then "), tries: x.tries ?? 1, expression: x.expression || undefined, fromKey: x.fromKey ?? false, seed: x.seed, keysOnly: x.keysOnly ?? false };
+    return { line: x.line, beats, action: [beats.start, beats.then, beats.end].map((s) => s?.trim()).filter(Boolean).join(", then "), tries: x.tries ?? 1, expression: x.expression || undefined, fromKey: x.fromKey ?? true, seed: x.seed, keysOnly: x.keysOnly ?? false };
   })
   .refine((x) => x.beats.start.length >= 3, "Say what happens first, in a few words.");
 
@@ -209,7 +209,8 @@ export async function oneShoot(id: string, form: FormData, raw: unknown) {
   if (p.jobs.shot?.status === "running") throw new Error("A take is still being shot; wait for it or cancel it first.");
   await updateProject(id, (q) => void (q.shot = { negative: DEFAULT_NEGATIVE, takes: [], ...q.shot, beats: input.beats, action: input.action }));
   if (form.has("key0")) await saveKeys(id, form, p.keyframes?.note ?? "", true);
-  if (form.has("f0")) await saveClay(id, form);
+  // A character take is guided by the sheet and Key 1: no clay clip is joined for it.
+  if (form.has("f0") && (p.shot?.kind ?? suggestedKind(p)) === "camera") await saveClay(id, form);
   const q = form.has("key0") ? null : await getProject(id);
   if (q && beatsStale(q) && ((q.shot?.kind ?? suggestedKind(q)) === "camera" || input.fromKey)) await repaintKeys(id);
   // Stop after the keyframes: they are painted (as their own job) for you to check before shooting.

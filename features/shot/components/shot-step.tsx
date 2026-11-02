@@ -60,7 +60,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
   }, [beats.start, beats.then, beats.end]);
   const kind = props.shot?.kind ?? props.suggested;
   const [expression, setExpression] = useState(props.shot?.expression ?? "");
-  const [fromKey, setFromKey] = useState(false);
+  const [fromKey, setFromKey] = useState(true);
   const [line, setLine] = useState<string | undefined>(); // the Generated video line, edited for the next take only
   const own = props.shot?.sheet;
   const [pick, setPick] = useState<{ expression?: string; pose?: string; props: string[] }>({ expression: own?.expression, pose: own?.pose, props: own?.props ?? [] });
