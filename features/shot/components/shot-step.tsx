@@ -10,7 +10,7 @@ import { Section } from "@/components/section";
 import { FogLoader } from "@/features/wizard/components/fog-loader";
 import { JobPoller } from "@/features/wizard/components/job-poller";
 import { RecordLine } from "@/features/wizard/components/job-status";
-import type { Job, Keyframes, Shot, ShotKind, TakeSetup } from "@/lib/store";
+import type { Job, Keyframes, Shot, ShotKind, StageOff, Take, TakeGuide, TakeSetup } from "@/lib/store";
 import { goodTake } from "@/lib/score";
 import { addExpression, cancelShot, chainSegments, deleteTake, oneShot as oneShotAction, removeExpression, saveBeats, saveLine, inShotNames, setInShot, setShotKind } from "../actions/shot";
 import { clayFrameMax } from "../state";
@@ -43,6 +43,10 @@ const KINDS: { id: ShotKind; label: string; line: string }[] = [
 // What a shot can put in its own sheet: the character's painted expressions and poses, and the
 // scene's assets that have pictures.
 export type SheetChoices = { expressions: { id: string; label: string }[]; poses: { id: string; label: string }[]; props: { id: string; label: string }[] };
+// What guided a take, as saved (actions/shot.ts), or read from an older take's layout and kind.
+const GUIDES: Record<TakeGuide, string> = { sheet: "sheet only", "sheet+key1": "sheet + key 1", layout: "clay clip", keys: "keys" };
+const STAGE_OFF: Record<StageOff, string> = { moving: "a moving shot", keys: "the keys were missing or out of date", off: "Start from the first frame was off" };
+const guideOf = (t: Take): TakeGuide => t.guide ?? (t.layout ? "layout" : t.kind === "character" ? "sheet" : "keys");
 const EXPRESSIONS = ["calm", "smiling", "curious", "worried", "frightened", "angry", "sad", "determined"];
 
 // Step 03: set the shot's camera and walk (decision 0011), make the keyframes, say what the character does; LTX-2.5 shoots the shot's camera move, guided by its
@@ -476,7 +480,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
                       <span className="min-w-0 flex-1">
                         <span className="font-mono text-foreground">Take {i + 1}</span>
                         {t.draft && " · draft, half size"}
-                        {t.layout ? " · follows the camera guide" : /^[A-Z]_[A-Z]( |$)/.test(t.keys) ? ` · chained ${t.keys.split(" ").join(" + ")}` : t.kind === "character" ? " · held to the sheet" : ""}
+                        {/^[A-Z]_[A-Z]( |$)/.test(t.keys) ? ` · chained ${t.keys.split(" ").join(" + ")}` : ` · ${GUIDES[guideOf(t)]}`}
                         {t.score && (
                           <span title={`Camera travel ${t.score.travel.toFixed(0)} px of flow; frames where something appears out of nowhere: ${t.score.popins} of ${t.frames}, worst spike ${t.score.worst.toFixed(1)} (steady: at most 10% and under 15)`}>
                             {" "}· {goodTake(t.score, t.frames) ? "steady" : `something appears out of nowhere in ${t.score.popins} of ${t.frames} frames`}
@@ -508,6 +512,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
                         <Trash2 className="size-3.5" />
                       </Button>
                     </span>
+                    {t.stageOff && <span>Key 1 from the stage not used: {STAGE_OFF[t.stageOff]}</span>}
                     {changed.length > 0 && <span className="text-foreground">{changed.join(" · ")}</span>}
                     <span className="line-clamp-2" title={t.prompt ?? t.action}>
                       {t.action}
