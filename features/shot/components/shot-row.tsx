@@ -137,7 +137,9 @@ export function ShotRow(props: {
         </div>
       )}
       <div className="flex flex-wrap items-center gap-1.5">
-        {/* Who takes a thumb dropped from the shelf (in the shot); a chip dragged off it goes out. */}
+        {/* Who takes a thumb dropped from the shelf (in the shot); a chip dragged off it goes out.
+            A drop only says in or out (setInShot writes shot.off): nobody moves on the floor.
+            Standing someone stays the '+ place' chip or a click on the stage. */}
         <div
           role="group"
           aria-label="Who"
@@ -151,6 +153,7 @@ export function ShotRow(props: {
           onDrop={(e) => {
             setOver(false);
             e.preventDefault();
+            e.stopPropagation();
             const id = e.dataTransfer.getData(FROM_SHELF);
             if (props.locked || !props.cast.some((c) => c.id === id && !c.on)) return;
             props.onCast(id, true);
