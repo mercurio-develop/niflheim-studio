@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useContext, useState, useTransition } from "react";
 import { Dices, ScanFace, Scissors } from "lucide-react";
 import { FadeImage } from "@/components/fade-image";
 import { Textarea } from "@/components/ui/textarea";
@@ -8,13 +8,16 @@ import { JobStatus } from "@/features/wizard/components/job-status";
 import type { Job, Keyframes } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { cutKeys, fixKeyFace, rerollKey, saveCaption, uncutKeys } from "../actions/keyframes";
+import { ShotFrameContext } from "./shot-camera";
 
 // The shot's keyframes as a Guides preview: the stage at frames 0, 32, 64... of the camera move,
 // each repainted into a finished frame. One Shoot makes them (repainting what is stale, faces
-// fixed); here they are only shown. Under More, any one can be painted again or its face fixed,
+// fixed); here they are only shown. Under More (inside the shot's Advanced fold), any one can be painted again or its face fixed,
 // and Florence-2's caption of it edited (merged into the take prompt in order).
 export function KeyframesPanel(props: { projectId: string; keyframes: Keyframes | null; current: boolean; frames: number[]; job?: Job; beatsChanged?: boolean; canCut?: boolean }) {
   const k = props.keyframes;
+  const fold = useContext(ShotFrameContext);
+  const advanced = fold ? !!fold.advanced : true;
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const running = props.job?.status === "running";
@@ -25,18 +28,18 @@ export function KeyframesPanel(props: { projectId: string; keyframes: Keyframes 
   return (
     <div className="flex flex-col gap-3 border-t pt-3">
       <div className="flex flex-wrap items-center gap-3">
-        <span className="text-sm font-medium">Keyframes</span>
+        <span className="text-sm font-medium">Frames</span>
         <span className="font-mono text-[11px] text-muted-foreground">
-          frames {props.frames.join(", ")} · the shot follows them · {k ? (props.current ? "up to date" : props.beatsChanged ? "painted before What happens changed: Generate paints them again" : "out of date: Generate paints them again") : "made by Generate"}
+          frames {props.frames.join(", ")} · the shot follows them · {k ? (props.current ? "up to date" : props.beatsChanged ? "painted before What happens changed: Shot paints them again" : "out of date: Shot paints them again") : "made by Shot"}
         </span>
       </div>
-      {running && props.job && <JobStatus message={props.job.detail ?? "Painting the keyframes"} startedAt={props.job.startedAt} expected={props.frames.length * 100} />}
+      {running && props.job && <JobStatus message={props.job.detail ?? "Painting the frames"} startedAt={props.job.startedAt} expected={props.frames.length * 100} />}
       {k && (
         <ol className={cn("grid grid-cols-2 gap-2 sm:grid-cols-4", !props.current && "opacity-50")}>
           {k.raw.map((raw, i) => (
             <li key={raw} className="relative overflow-hidden rounded-md border bg-card">
               {k.keys[i] ? (
-                <FadeImage src={file(k.keys[i]!)} alt={`Keyframe at frame ${k.frames[i]}`} className="aspect-[768/448] w-full object-cover" />
+                <FadeImage src={file(k.keys[i]!)} alt={`Frame ${k.frames[i]}`} className="aspect-[768/448] w-full object-cover" />
               ) : (
                 <div className="relative aspect-[768/448] w-full">
                   <FadeImage src={file(raw)} alt="" className="absolute inset-0 size-full object-cover opacity-40" />
@@ -48,7 +51,7 @@ export function KeyframesPanel(props: { projectId: string; keyframes: Keyframes 
           ))}
         </ol>
       )}
-      {k && k.keys.some(Boolean) && (
+      {advanced && k && k.keys.some(Boolean) && (
         <details className="group text-sm" open>
           <summary className="w-fit cursor-pointer text-xs text-muted-foreground hover:text-foreground">More</summary>
           <ol className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -91,10 +94,10 @@ export function KeyframesPanel(props: { projectId: string; keyframes: Keyframes 
           <button type="button" disabled={busy} onClick={() => act(() => uncutKeys(props.projectId))} className="underline hover:text-foreground disabled:opacity-50">
             Full length again
           </button>
-          (Generate draws the keys again)
+          (Shot draws the frames again)
         </p>
       )}
-      {props.job?.status === "error" && <p className="text-sm text-destructive">Keyframes failed: {props.job.error}</p>}
+      {props.job?.status === "error" && <p className="text-sm text-destructive">The frames failed: {props.job.error}</p>}
       {error && <p className="text-sm text-destructive">{error}</p>}
     </div>
   );

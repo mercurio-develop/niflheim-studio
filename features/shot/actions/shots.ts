@@ -2,11 +2,14 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { DEFAULT_MOVE, MOVES, presetMove } from "@/lib/camera";
-import { currentFill } from "@/lib/progress";
+import { DEFAULT_MOVE, MOVES, presetMove, SIZES, sizeMove, type CameraMove, type SizeId, type Subject, type Vec } from "@/lib/camera";
+import { currentFill, mainInShot, shotAssets } from "@/lib/progress";
+import { reelOrder } from "@/features/reel/clips";
 import { DEFAULT_NEGATIVE } from "../graph";
-import { SHOT_TYPES } from "../state";
-import { SHOT_FIELDS, updateProject, type Project, type ShotData } from "@/lib/store";
+import { castNames } from "../ingredients";
+import { seedShot } from "./continuity";
+import { SHOT_TYPES, sizeOf, suggestedKind } from "../state";
+import { allShots, getProject, SHOT_FIELDS, updateProject, type Project, type ShotData } from "@/lib/store";
 
 const done = (id: string) => {
   revalidatePath(`/p/${id}/scene`);
@@ -35,12 +38,23 @@ function load(q: Project, shot: string) {
 const ShotId = z.string().regex(/^s\d{1,3}$/);
 const Name = z.string().trim().min(1).max(40);
 
-// A new shot of the same scene, starting from a camera move preset; it becomes the active one.
-// A new shot from a preset (SHOT_TYPES: framing, move, the actor's walk, kind and length together)
+// A size made into the shot's camera (lib/camera.ts sizeMove). Over-the-shoulder needs two on the
+// stage: the character speaks (else the first one in the shot) and the next one listens.
+function sizeCamera(q: Project, size: SizeId) {
+  if (size !== "over-shoulder") return sizeMove(size);
+  const main = mainInShot(q) && q.stage?.at ? [{ id: "main", s: { at: q.stage.at, height: q.stage.height, turn: q.stage.turn } }] : [];
+  const others = shotAssets(q).filter((a) => a.at && a.kind === "character").map((a) => ({ id: a.id, s: { at: a.at!, height: a.height, turn: a.turn } }));
+  const who: { id: string; s: Subject }[] = [...main, ...others];
+  return who.length < 2 ? sizeMove(size) : sizeMove(size, { speaker: who[0].id, at: who[0].s, listener: who[1].s });
+}
+
+// A new shot, active from now: by its size (SIZES, the row's first question: framing and a gentle
+// default move) or, under More, from a preset (SHOT_TYPES: framing, move, the actor's walk, kind and length together)
 // or, under More, from a bare camera move. The walk needs the actor on the stage; without them the
 // shot gets the camera half and the walk comes when the preset is picked again in Camera.
 export async function newShot(id: string, raw: unknown) {
-  const key = z.enum([...SHOT_TYPES.map((t) => t.id), ...MOVES.map((m) => m.id)] as [string, ...string[]]).parse(raw);
+  const key = z.enum([...SIZES.map((x) => x.id), ...SHOT_TYPES.map((t) => t.id), ...MOVES.map((m) => m.id)] as [string, ...string[]]).parse(raw);
+  const size = SIZES.find((x) => x.id === key);
   const type = SHOT_TYPES.find((t) => t.id === key);
   const spec = MOVES.find((m) => m.id === (type?.move ?? key))!;
   await updateProject(id, (q) => {
@@ -48,8 +62,13 @@ export async function newShot(id: string, raw: unknown) {
     park(q);
     const n = Math.max(0, ...(q.shots ?? []).map((s) => Number(s.id.slice(1)))) + 1;
     const shot = `s${n}`;
-    q.shots = [...(q.shots ?? []), { id: shot, name: `Shot ${n} · ${type?.label ?? spec.label}` }];
+    q.shots = [...(q.shots ?? []), { id: shot, name: `Shot ${n} · ${size?.label ?? type?.label ?? spec.label}` }];
     load(q, shot);
+    if (size) {
+      q.camera = sizeCamera(q, size.id);
+      q.shot = { action: "", negative: DEFAULT_NEGATIVE, takes: [], kind: suggestedKind(q) };
+      return;
+    }
     const cam = currentFill(q)?.camera;
     const at = q.stage?.at;
     q.camera = type
@@ -58,6 +77,21 @@ export async function newShot(id: string, raw: unknown) {
         : { ...DEFAULT_MOVE, preset: type.id, framing: type.framing, move: type.move, amount: type.amount, seconds: type.seconds }
       : { ...DEFAULT_MOVE, move: spec.id, amount: spec.value };
     if (type) q.shot = { action: "", negative: DEFAULT_NEGATIVE, takes: [], kind: type.kind };
+  });
+  done(id);
+}
+
+// The active shot's size for the shot row (none for the painting's view, first person or free).
+export async function shotSize(id: string) {
+  return sizeOf((await getProject(id))?.camera) ?? null;
+}
+
+// The shot row's size select: the active shot's camera starts again from that size.
+export async function setShotSize(id: string, raw: unknown) {
+  const size = z.enum(SIZES.map((x) => x.id) as [SizeId, ...SizeId[]]).parse(raw);
+  await updateProject(id, (q) => {
+    idle(q);
+    q.camera = sizeCamera(q, size);
   });
   done(id);
 }
@@ -92,6 +126,171 @@ export async function deleteShot(id: string, raw: unknown) {
       load(q, next);
     } else delete q.stash?.[shot];
     q.shots = q.shots!.filter((s) => s.id !== shot);
+  });
+  done(id);
+}
+
+// Chains in the reel's order: a shot seeded from the shot just before it continues that one. Each
+// shot in a chain gets its pair, A -> B for the first, B -> C for the next, and so on.
+export async function chainLinks(id: string) {
+  const p = await getProject(id);
+  if (!p) return {};
+  const shots = allShots(p);
+  const order = reelOrder(p);
+  const links: Record<string, string> = {};
+  let run = 0;
+  for (const [i, sid] of order.entries()) {
+    const chained = i > 0 && shots.find((s) => s.id === sid)?.seededFrom?.shot === order[i - 1];
+    run = chained ? run + 1 : 0;
+    if (chained && run === 1) links[order[i - 1]] = pair(0);
+    if (chained) links[sid] = pair(run);
+  }
+  return links;
+}
+const pair = (n: number) => `${String.fromCharCode(65 + Math.min(n, 24))} → ${String.fromCharCode(66 + Math.min(n, 24))}`;
+
+// + Chain next: a new shot right after the active one, same camera and kind, that starts on the
+// last PNG of the active shot's picked take (else its newest): A_B hands B to B_C. Make all shots
+// seeds it again from the take it makes (autopilot markStep).
+export async function chainNext(id: string) {
+  let from = "";
+  let shot = "";
+  await updateProject(id, (q) => {
+    idle(q);
+    from = q.activeShot!;
+    if (!q.shot?.takes.length) throw new Error("Shoot a take first: the next shot starts on its last frame.");
+    const runs = Object.keys(chainRun(q, from)).length;
+    const camera = q.camera && structuredClone(q.camera);
+    const kind = q.shot.kind;
+    park(q);
+    const n = Math.max(0, ...(q.shots ?? []).map((s) => Number(s.id.slice(1)))) + 1;
+    shot = `s${n}`;
+    const at = q.shots!.findIndex((s) => s.id === from) + 1;
+    q.shots = [...q.shots!.slice(0, at), { id: shot, name: `Shot ${n} · ${pair(runs + 1)}` }, ...q.shots!.slice(at)];
+    if (q.reel?.order.includes(from)) q.reel.order = q.reel.order.flatMap((s) => (s === from ? [s, shot] : [s]));
+    load(q, shot);
+    q.camera = camera;
+    q.shot = { action: "", negative: DEFAULT_NEGATIVE, takes: [], kind };
+  });
+  await seedShot(id, shot, from);
+  done(id);
+}
+
+// Who speaks in a two-person close-up and who answers: the line's speaker (else whom the camera works
+// around) and the next one in the shot with a spot. None unless the shot is a close-up or an
+// over-the-shoulder with two people in it.
+function speakers(q: Project) {
+  const size = sizeOf(q.camera);
+  if (size !== "close" && size !== "over-shoulder") return null;
+  const main = mainInShot(q) && q.stage?.at ? [{ id: "main", s: { at: q.stage.at, height: q.stage.height, turn: q.stage.turn } as Subject }] : [];
+  const others = shotAssets(q).filter((a) => a.at && a.kind === "character").map((a) => ({ id: a.id, s: { at: a.at!, height: a.height, turn: a.turn } as Subject }));
+  const who = [...main, ...others];
+  const line = q.shot?.line?.who;
+  const now = who.find((w) => w.id === line) ?? who.find((w) => w.id === (q.camera?.subject ?? "main")) ?? who[0];
+  const next = who.find((w) => w.id !== now?.id);
+  return now && next ? { size, now, next } : null;
+}
+
+// The name of the one the active shot's Reverse would turn to (null: no reverse for this shot).
+export async function reverseOf(id: string) {
+  const p = await getProject(id);
+  const s = p && speakers(p);
+  return s ? (castNames(p).get(s.next.id) ?? null) : null;
+}
+
+// Reverse: a copy of the active close-up right after it, on the other one speaking. The camera works
+// around them instead (Around mirrored); over-the-shoulder stands behind the first speaker now, and
+// a free camera's spots are mirrored across the line between the two, so it stays on the same side.
+export async function reverseShot(id: string) {
+  await updateProject(id, (q) => {
+    idle(q);
+    const pair = speakers(q);
+    if (!pair) throw new Error("Reverse needs a close-up with two people in it.");
+    const { size, now, next } = pair;
+    const from = q.activeShot!;
+    const shot = q.shot;
+    let camera: CameraMove = { ...structuredClone(q.camera!), subject: next.id === "main" ? undefined : next.id, moments: undefined };
+    if (size === "over-shoulder") camera = { ...sizeMove(size, { speaker: next.id, at: next.s, listener: now.s }), seconds: camera.seconds };
+    else {
+      const flip = mirror(now.s.at, next.s.at);
+      if (camera.from) camera.from = flip(camera.from);
+      if (camera.to) camera.to = flip(camera.to);
+    }
+    park(q);
+    const n = Math.max(0, ...(q.shots ?? []).map((s) => Number(s.id.slice(1)))) + 1;
+    const sid = `s${n}`;
+    const name = castNames(q).get(next.id);
+    const at = q.shots!.findIndex((s) => s.id === from) + 1;
+    q.shots = [...q.shots!.slice(0, at), { id: sid, name: `Shot ${n} · Reverse${name ? ` on ${name}` : ""}`.slice(0, 40) }, ...q.shots!.slice(at)];
+    load(q, sid);
+    q.camera = camera;
+    q.shot = { action: "", negative: shot?.negative ?? DEFAULT_NEGATIVE, takes: [], kind: shot?.kind, off: shot?.off, subject: next.id === "main" ? shot?.subject : next.id, line: { who: next.id, text: "" } };
+  });
+  done(id);
+}
+
+// Mirrors a point across the line halfway between a and b, square to the one joining them (on the floor).
+function mirror(a: Vec, b: Vec) {
+  const d = [b[0] - a[0], b[2] - a[2]];
+  const l = Math.hypot(d[0], d[1]) || 1;
+  const u = [d[0] / l, d[1] / l];
+  const m = [(a[0] + b[0]) / 2, (a[2] + b[2]) / 2];
+  return (v: Vec): Vec => {
+    const k = 2 * ((v[0] - m[0]) * u[0] + (v[2] - m[1]) * u[1]);
+    return [v[0] - k * u[0], v[1], v[2] - k * u[1]];
+  };
+}
+
+// The shots chained up to and including `to` (to itself counted once it continues another).
+function chainRun(p: Project, to: string) {
+  const shots = allShots(p);
+  const order = reelOrder(p);
+  const run: Record<string, true> = {};
+  for (let i = order.indexOf(to); i > 0 && shots.find((s) => s.id === order[i])?.seededFrom?.shot === order[i - 1]; i--) run[order[i]] = true;
+  return run;
+}
+
+// "Example: they meet": the forest example as four shot rows, on the roster's first two characters
+// (A: the main one, B: the next one on the stage). Each is a newShot by its size, then who is in it,
+// what happens and what is said; the blank shot left from the start goes and the rows count from 1.
+const EXAMPLE: { size: SizeId; who: "A" | "B" | "AB"; action: string; says?: { who: "A" | "B"; text: string } }[] = [
+  { size: "long", who: "A", action: "A runs" },
+  { size: "mid", who: "AB", action: "A finds B" },
+  { size: "close", who: "AB", action: "B looks up at A", says: { who: "B", text: "You're late." } },
+  { size: "close", who: "AB", action: "A catches their breath", says: { who: "A", text: "I ran." } },
+];
+export async function exampleShots(id: string) {
+  const p = await getProject(id);
+  if (!p) throw new Error("Project not found.");
+  idle(p);
+  const shots = allShots(p);
+  if (shots.some((s) => s.shot?.action || s.shot?.takes?.length || s.shot?.line)) throw new Error("The example starts on an empty Film.");
+  const names = castNames(p);
+  const two = ["main", ...(p.sceneAssets ?? []).filter((a) => a.kind === "character").map((a) => a.id)].slice(0, 2);
+  if (two.length < 2) throw new Error("The example needs two characters: put a second one on the stage in Place.");
+  const ids = { A: two[0], B: two[1] };
+  const say = (s: string) => s.replace(/\b[AB]\b/g, (k) => names.get(ids[k as "A" | "B"]) ?? k);
+  for (const row of EXAMPLE) {
+    await newShot(id, row.size);
+    await updateProject(id, (q) => {
+      const speaker = row.says ? ids[row.says.who] : row.who === "B" ? ids.B : ids.A;
+      const off = row.who === "AB" ? [] : [row.who === "A" ? ids.B : ids.A];
+      const action = say(row.action);
+      q.camera = { ...q.camera!, subject: speaker === "main" ? undefined : speaker };
+      q.shot = {
+        ...q.shot!,
+        action,
+        beats: { start: action },
+        off,
+        subject: speaker === "main" ? undefined : speaker,
+        line: row.says ? { who: speaker, text: row.says.text } : undefined,
+      };
+    });
+  }
+  await updateProject(id, (q) => {
+    const blank = new Set(shots.map((s) => s.id));
+    q.shots = q.shots!.filter((s) => !blank.has(s.id)).map((s, i) => ({ ...s, name: s.name.replace(/^Shot \d+/, `Shot ${i + 1}`) }));
+    for (const s of blank) delete q.stash?.[s];
   });
   done(id);
 }

@@ -55,6 +55,7 @@ async function localJson(route: string): Promise<any | null> {
 }
 
 // A model file the graph names that this ComfyUI does not list (ComfyUI would answer 422 value_not_in_list).
+// If a 2.3 <-> 2.5 sibling exists locally (e.g. ltx-2.5-22b-ic-lora-ingredients-0.9.safetensors), swap it in place.
 async function missingModels(graph: Graph): Promise<string[]> {
   const info = new Map<string, any>();
   const missing = new Set<string>();
@@ -64,7 +65,17 @@ async function missingModels(graph: Graph): Promise<string[]> {
       if (!info.has(node.class_type)) info.set(node.class_type, await localJson(`/object_info/${encodeURIComponent(node.class_type)}`));
       const spec = info.get(node.class_type)?.[node.class_type]?.input;
       const options = (spec?.required?.[field] ?? spec?.optional?.[field])?.[0];
-      if (Array.isArray(options) && !options.includes(value)) missing.add(value);
+      if (Array.isArray(options) && !options.includes(value)) {
+        const alt = value.includes("2.3") ? value.replace("2.3", "2.5") : value.includes("2.5") ? value.replace("2.5", "2.3") : "";
+        if (alt && options.includes(alt)) {
+          node.inputs[field] = alt;
+          if (node.class_type === "LoraLoaderModelOnly" && typeof node.inputs.strength_model === "number") {
+            node.inputs.strength_model = alt.includes("2.5") ? 1 : 1.3;
+          }
+          continue;
+        }
+        missing.add(value);
+      }
     }
   }
   return [...missing];
@@ -83,14 +94,7 @@ function modelFiles(graph: Graph): Set<string> {
   return files;
 }
 
-async function freeOnFamilyChange(workflow: string, graph: Graph): Promise<void> {
-  if (onCloud()) return;
-  const models = modelFiles(graph);
-  if (!models.size) return;
-  const last = lastFamily;
-  lastFamily = { workflow, models };
-  if (!last || [...models].some((m) => last.models.has(m))) return;
-  console.log(`[comfy] /free: ${last.workflow} -> ${workflow} (model family changed)`);
+async function postFree(): Promise<void> {
   try {
     await fetch(`${process.env.COMFYUI_URL ?? "http://127.0.0.1:8188"}/free`, {
       method: "POST",
@@ -103,12 +107,32 @@ async function freeOnFamilyChange(workflow: string, graph: Graph): Promise<void>
   }
 }
 
+async function freeOnFamilyChange(workflow: string, graph: Graph): Promise<void> {
+  if (onCloud()) return;
+  const models = modelFiles(graph);
+  if (!models.size) return;
+  const last = lastFamily;
+  lastFamily = { workflow, models };
+  if (!last || [...models].some((m) => last.models.has(m))) return;
+  console.log(`[comfy] /free: ${last.workflow} -> ${workflow} (model family changed)`);
+  await postFree();
+}
+
 // The last job the guard refused, for the Comfy status badge. On globalThis so the job runner and
 // the page see the same one; cleared when the next job passes the guard.
 export type VramRefusal = { workflow: string; peakGb: number; freeGb: number | null; missing: string[]; at: number };
 const refusals = globalThis as { __niflVramRefusal?: VramRefusal | null };
 export function lastVramRefusal(): VramRefusal | null {
   return refusals.__niflVramRefusal ?? null;
+}
+
+async function readCudaVram(): Promise<{ freeGb: number; totalGb: number } | null> {
+  const dev = (await localJson("/system_stats"))?.devices?.find((d: { type?: string }) => d.type === "cuda") ?? null;
+  if (!dev) return null;
+  return {
+    freeGb: ((dev.vram_free ?? 0) + (dev.torch_vram_free ?? 0)) / GB,
+    totalGb: (dev.vram_total ?? 0) / GB,
+  };
 }
 
 /** Throws when the workflow's peak does not fit the card's free VRAM, or a model it names is not installed. Local only. */
@@ -121,14 +145,23 @@ export async function checkVram(workflow: string, graph?: Graph, peakGb: number 
   };
   const gone = graph ? await missingModels(graph) : [];
   if (gone.length) throw refuse(null, gone, `${name} needs ${gone.join(", ")}, which is not installed in the local ComfyUI. Install it, or run on Comfy Cloud.`);
-  const dev = (await localJson("/system_stats"))?.devices?.find((d: { type?: string }) => d.type === "cuda") ?? null;
-  if (!dev) return;
-  const freeGb = ((dev.vram_free ?? 0) + (dev.torch_vram_free ?? 0)) / GB;
-  if (peakGb > freeGb) {
+  let vram = await readCudaVram();
+  if (!vram) return;
+  if (peakGb > vram.freeGb) {
+    // ComfyUI caches loaded weights (e.g. ~7.4 GB of LTX via comfy-aimdo) outside torch_vram_free,
+    // and /free unloads them asynchronously on the prompt worker thread (~100-500ms). Ask ComfyUI
+    // to unload cached models and poll up to 3s before declaring the card full.
+    await postFree();
+    for (let i = 0; i < 15 && vram && peakGb > vram.freeGb; i++) {
+      await new Promise((r) => setTimeout(r, 200));
+      vram = (await readCudaVram()) ?? vram;
+    }
+  }
+  if (peakGb > vram.freeGb) {
     throw refuse(
-      freeGb,
+      vram.freeGb,
       [],
-      `${name} needs about ${peakGb.toFixed(1)} GB of VRAM but only ${freeGb.toFixed(1)} GB is free (card ${(dev.vram_total / GB).toFixed(1)} GB). Not queued: close what is using the card, or free ComfyUI models, then try again.`,
+      `${name} needs about ${peakGb.toFixed(1)} GB of VRAM but only ${vram.freeGb.toFixed(1)} GB is free (card ${vram.totalGb.toFixed(1)} GB). Not queued: close what is using the card, or free ComfyUI models, then try again.`,
     );
   }
   refusals.__niflVramRefusal = null;
@@ -142,6 +175,9 @@ export async function runWorkflow(spec: RunSpec): Promise<string[]> {
   for (const [node, field, value] of spec.set ?? []) if (checked[node]) checked[node].inputs[field] = value;
   await freeOnFamilyChange(spec.workflow, checked); // before the VRAM check, so the last family's weights don't count as used
   await checkVram(spec.workflow, checked);
+  for (const [id, node] of Object.entries(checked)) {
+    if (graph[id]) graph[id].inputs = { ...graph[id].inputs, ...node.inputs };
+  }
   const wf = c.workflows.fromJson(graph);
   for (const [node, field, value] of spec.set ?? []) wf.setInput(node, field, value);
   for (const [node, file] of spec.images ?? []) wf.setInput(node, "image", c.assets.fromFile(file));

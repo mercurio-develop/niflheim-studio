@@ -136,8 +136,10 @@ export type Keyframes = { frames: number[]; raw: string[]; keys: (string | null)
 // The shot: what happens, and the LTX-2.5 takes of it (MP4 with audio, 768x448, the camera move's
 // 8n+1 frames at 24 fps), each guided by the keyframes it was made from (keys: Keyframes.at).
 // score: scripts/score_take.py on arrival: camera travel (px of flow), pop-in frames and worst spike.
+// draft: a fast look at half size and about half the frames (seed and prompt kept for Shoot full);
+// never picked, never in the reel.
 export type TakeScore = { travel: number; popins: number; worst: number };
-export type Take = { video: string; action: string; seed: number; frames: number; keys: string; seconds: number; at: string; score?: TakeScore; prompt?: string; kind?: ShotKind; layout?: boolean; strip?: string; setup?: TakeSetup }; // strip: frames 0, 30, 60, 90, 120 side by side
+export type Take = { video: string; action: string; seed: number; frames: number; keys: string; seconds: number; at: string; score?: TakeScore; prompt?: string; kind?: ShotKind; layout?: boolean; strip?: string; setup?: TakeSetup; draft?: boolean }; // strip: frames 0, 30, 60, 90, 120 side by side
 // What a take was made from, as you set it (shown as what changed since the take before).
 export type TakeSetup = { in: string[]; subject?: string; expression?: string; beats: { start: string; then?: string; end?: string }; kind: ShotKind; move: string; seconds: number };
 // beats: what happens first, then, and by the end (action joins them, for older readers).
@@ -148,11 +150,22 @@ export type TakeSetup = { in: string[]; subject?: string; expression?: string; b
 export type ShotKind = "camera" | "character";
 // sheet: the shot's own reference sheet for Character takes: the character's, with a painted
 // expression in the front close-up's place, a pose's views, and up to two props (scene assets).
+// A Character take draws it itself when the shot's pose, expression or @handles differ from it.
 export type ShotSheet = { expression?: string; pose?: string; props: string[]; drawn: string; rows: SheetRow[] };
+// keyFace: Key 1 as its face was last matched to a painted expression (an expr- cell id), so a
+// take patches it only once per key and expression.
+export type KeyFace = { key: string; expression: string };
 // pickedBy: One Shoot picked the steadiest take (auto), or you did.
 // off: who and what on the stage is left out of this shot ("main": the main character); subject:
-// the placed asset the shot is about while the main character is out.
-export type Shot = { action: string; beats?: { start: string; then?: string; end?: string }; negative: string; takes: Take[]; picked?: number; pickedBy?: "auto" | "you"; off?: string[]; subject?: string; kind?: ShotKind; expression?: string; sheet?: ShotSheet; lockedCamera?: LockedCamera };
+// the placed asset the shot is about while the main character is out. line: what one of them says
+// in the shot; who is their shot row id ("main" or a placed asset's id), text the words alone.
+export type Shot = { action: string; line?: ShotLine; beats?: { start: string; then?: string; end?: string }; negative: string; takes: Take[]; picked?: number; pickedBy?: "auto" | "you"; off?: string[]; subject?: string; kind?: ShotKind; expression?: string; sheet?: ShotSheet; keyFace?: KeyFace; lockedCamera?: LockedCamera };
+// The take the reel plays for a shot: its picked take, unless that is a draft.
+export const reelTake = (s?: Shot): Take | undefined => {
+  const t = s?.picked !== undefined ? s.takes[s.picked] : undefined;
+  return t && !t.draft ? t : undefined;
+};
+export type ShotLine = { who: string; text: string };
 // lockedCamera: the camera line of a take that worked, kept for the shot's next takes (only the action
 // changes). sentence: the camera words from that take's prompt; move: its setup move; take: its index.
 export type LockedCamera = { sentence: string; move: string; take: number };
@@ -178,10 +191,15 @@ export function allShots(p: Project): (ShotRef & ShotData & { active: boolean })
   });
 }
 
-// The reel: which shots, in what order, and how each joins the next (cut, a 0.5 s crossfade, or a
-// dip through black); export: the last MP4 made (scripts/reel.py) and what it was made from (key).
-export type Join = "cut" | "fade" | "dip";
-export type Reel = { order: string[]; joins: Join[]; export?: { video: string; seconds: number; key: string; at: string } };
+// The reel: which shots, in what order, and how each joins the next (cut, a 0.5 s crossfade, a
+// dip through black, or a seam: a 1 s LTX bridge from A's last frame to B's first, 03_seam);
+// export: the last MP4 made (scripts/reel.py) and what it was made from (key).
+// seams: every seam rendered, by the two clips it bridges (seamKey), so a new pick in one shot
+// renders only the seams on either side of it and a redo drops just that one.
+export type Join = "cut" | "fade" | "dip" | "seam";
+export type Seam = { video: string; a: string; b: string; seed: number; at: string };
+export const seamKey = (a: string, b: string) => `${a}|${b}`;
+export type Reel = { order: string[]; joins: Join[]; export?: { video: string; seconds: number; key: string; at: string }; seams?: Record<string, Seam> };
 
 // Autopilot: per shot what happens and how many takes; the steps it runs in order (keyframes, the
 // takes, the pick, then the reel), each with its state, so a reopened page resumes where it stopped.

@@ -53,7 +53,7 @@ export function ShotKeyframes(props: { projectId: string; set: SetData | null; p
   };
   return (
     <div className="flex flex-col gap-3">
-      <ShootCapturer projectId={props.projectId} move={move} base={base} keys={keyFrames(move).map(poseAt)} clay={Array.from({ length: frameCount(move.seconds) }, (_, f) => poseAt(Math.min(f, path.length - 1)))} keysCurrent={!!props.keyframes && props.keyframes.key === key && props.keyframes.keys.every(Boolean) && (props.keyframes.full ?? props.keyframes.frames.at(-1)) === frameCount(move.seconds) - 1} clayCurrent={props.layout?.key === key && props.layout.frames === frameCount(move.seconds)} />
+      <ShotCapturer projectId={props.projectId} move={move} base={base} keys={keyFrames(move).map(poseAt)} clay={Array.from({ length: frameCount(move.seconds) }, (_, f) => poseAt(Math.min(f, path.length - 1)))} keysCurrent={!!props.keyframes && props.keyframes.key === key && props.keyframes.keys.every(Boolean) && (props.keyframes.full ?? props.keyframes.frames.at(-1)) === frameCount(move.seconds) - 1} clayCurrent={props.layout?.key === key && props.layout.frames === frameCount(move.seconds)} />
       {props.continuity && <Continue projectId={props.projectId} {...props.continuity} busy={props.job?.status === "running"} />}
       <KeyframesPanel
         projectId={props.projectId}
@@ -73,9 +73,9 @@ export function ShotKeyframes(props: { projectId: string; set: SetData | null; p
 // themselves, drawn off screen here where the stage's props are. Registered while this panel is mounted.
 export type Capturer = { keysCurrent: boolean; clayCurrent: boolean; capture: (what: "keys" | "clay") => Promise<Blob[]> };
 let capturer: Capturer | null = null;
-export const shootCapturer = () => capturer;
+export const shotCapturer = () => capturer;
 
-function ShootCapturer(props: { projectId: string; move: CameraMove; base: Omit<React.ComponentProps<typeof KeyCapture>, "projectId" | "poses" | "onDone" | "onError" | "clay" | "onFrame">; keys: React.ComponentProps<typeof KeyCapture>["poses"]; clay: React.ComponentProps<typeof KeyCapture>["poses"]; keysCurrent: boolean; clayCurrent: boolean }) {
+function ShotCapturer(props: { projectId: string; move: CameraMove; base: Omit<React.ComponentProps<typeof KeyCapture>, "projectId" | "poses" | "onDone" | "onError" | "clay" | "onFrame">; keys: React.ComponentProps<typeof KeyCapture>["poses"]; clay: React.ComponentProps<typeof KeyCapture>["poses"]; keysCurrent: boolean; clayCurrent: boolean }) {
   const [job, setJob] = useState<{ what: "keys" | "clay"; resolve: (b: Blob[]) => void; reject: (e: Error) => void } | null>(null);
   const { projectId, move } = props;
   useEffect(() => {
@@ -108,7 +108,7 @@ function Continue(props: { projectId: string; from: string; hasTake: boolean; se
         <>
           <FadeImage src={`/api/files/${props.projectId}/${s.frame}`} alt={`Last frame of ${props.from}`} className="aspect-[768/448] w-24 rounded-sm border object-cover" />
           <p className="min-w-0 flex-1 text-sm">
-            Continues {props.from}, take {s.take + 1}: key 1 is its last frame. <span className="text-muted-foreground">Make the keyframes to use it.</span>
+            Continues {props.from}, take {s.take + 1}: key 1 is its last frame. <span className="text-muted-foreground">Shot paints the frames from it.</span>
           </p>
           <Button size="sm" variant="ghost" disabled={pending || props.busy} onClick={() => act(() => stopContinuing(props.projectId))}>
             <Link2Off data-icon="inline-start" />

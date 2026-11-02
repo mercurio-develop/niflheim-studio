@@ -16,21 +16,37 @@ const PATCH = path.join(/* turbopackIgnore: true */ process.cwd(), "scripts", "f
 const PROMPT =
   "Repaint the face in image 1 so it is the same character as image 2: the same face shape, eyes, nose, mouth, skin, hair and markings as image 2. Keep everything else in image 1 exactly as it is: the head's angle, the expression, the light and shadows, the colours of the scene, the framing and the art style. No text.";
 
-// The face every key is matched to: the sheet's front close-up of the main character.
-export const faceReference = (p: Project) => p.sheet?.cells.find((c) => c.id === "face-front")?.image;
+// The painted expression the shot chose (its Face, said as shot.expression), when the sheet has it.
+export const expressionCell = (p: Project) => {
+  const word = p.shot?.expression?.trim().toLowerCase();
+  return word ? p.sheet?.cells.find((c) => c.kind === "expression" && c.image && c.label.toLowerCase() === word) : undefined;
+};
+
+// The face every key is matched to: the shot's painted expression, else the sheet's front close-up.
+export const faceReference = (p: Project) => expressionCell(p)?.image ?? p.sheet?.cells.find((c) => c.id === "face-front")?.image;
+
+// The sheet's front close-up: the face a continued shot's key 1 is matched back to, so the identity
+// comes from the sheet every shot and only the position from the previous take's last frame.
+export const sheetFace = (p: Project) => p.sheet?.cells.find((c) => c.id === "face-front")?.image;
 
 // Only with the main character alone on the stage: with others there, SAM3 finds their heads too
 // and every one would get the main character's face.
-export const faceFixable = (p: Project) => !!faceReference(p) && !(p.sceneAssets ?? []).some((a) => a.kind === "character" && a.at);
+const alone = (p: Project) => !(p.sceneAssets ?? []).some((a) => a.kind === "character" && a.at);
+export const faceFixable = (p: Project) => !!faceReference(p) && alone(p);
+export const faceAnchorable = (p: Project) => !!sheetFace(p) && alone(p);
+
+// With an expression (Key 1 of a Character take) the face takes image 2's expression too.
+const withExpression = (word: string) =>
+  `Repaint the face in image 1 so it is the same character as image 2, with the same expression as image 2 (${word}): the same face shape, eyes, nose, mouth, skin, hair and markings as image 2. Keep everything else in image 1 exactly as it is: the head's angle, the light and shadows, the colours of the scene, the framing and the art style. No text.`;
 
 // The key with its face matched, or null when no head was found (or one too small to repaint).
-export async function matchFace(image: string, reference: string, outDir: string, track?: (jobId: string) => unknown): Promise<string | null> {
+export async function matchFace(image: string, reference: string, outDir: string, track?: (jobId: string) => unknown, expression?: string): Promise<string | null> {
   const [mask] = await runWorkflow({ workflow: "01_parts.api.json", onSubmit: track, set: [["2", "prompt", "head"], ["2", "confidence_threshold", 0.4]], images: [["1", image]], output: "4", outDir: `${outDir}/mask` });
   const crop = `${outDir}/crop.png`;
   const { stdout } = await run(PYTHON, ["-I", PATCH, "crop", image, mask, crop]);
   const { box } = JSON.parse(stdout) as { box: number[] | null };
   if (!box) return null;
-  const [face] = await runWorkflow({ workflow: "03_key_face.api.json", onSubmit: track, set: [["17", "prompt", PROMPT], ["22", "seed", 5]], images: [["1", crop], ["2", reference]], output: "28", outDir: `${outDir}/face` });
+  const [face] = await runWorkflow({ workflow: "03_key_face.api.json", onSubmit: track, set: [["17", "prompt", expression ? withExpression(expression) : PROMPT], ["22", "seed", 5]], images: [["1", crop], ["2", reference]], output: "28", outDir: `${outDir}/face` });
   const out = `${outDir}/fixed.png`;
   await run(PYTHON, ["-I", PATCH, "paste", image, face, box.join(","), out]);
   return out;
