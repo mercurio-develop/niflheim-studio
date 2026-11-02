@@ -2,12 +2,14 @@ import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 import { ShotCamera } from "@/features/shot/components/shot-camera";
 import { ShotKeyframes } from "@/features/shot/components/shot-keyframes";
+import { FilmStatus } from "@/features/shot/components/film-status";
 import { ShotStep } from "@/features/shot/components/shot-step";
-import { asShot, beatsStale, keysProblem, subjectOf, suggestedKind } from "@/features/shot/state";
+import type { ShotListRow } from "@/features/shot/components/shot-list";
+import { asShot, beatsStale, keysProblem, sizeOf, subjectOf, suggestedKind } from "@/features/shot/state";
 import { namedCaptions, whoOf } from "@/features/shot/ingredients";
 import { StepRail } from "@/features/wizard/components/step-rail";
 import { mainInShot, shotAssets, stepStates } from "@/lib/progress";
-import { previousInReel } from "@/features/reel/clips";
+import { previousInReel, reelOrder } from "@/features/reel/clips";
 import { allShots, getProject } from "@/lib/store";
 
 async function Shot({ params }: { params: Promise<{ id: string }> }) {
@@ -26,12 +28,29 @@ async function Shot({ params }: { params: Promise<{ id: string }> }) {
   const off = project.shot?.off ?? [];
   const inShot = [{ id: "main", name: whoOf(project.character.prompt ?? "").name.replace(/^the /, "") || "The character" }, ...(project.sceneAssets ?? []).filter((a) => a.at).map((a) => ({ id: a.id, name: a.name }))].map((x) => ({ ...x, on: !off.includes(x.id) }));
   const continuity = prev ? { from: prev.name, hasTake: !!prev.shot?.takes.length, seeded: project.seededFrom ?? null } : null;
+  // The Film's left list, in the reel's order: key 1, size, what happens, how far it got, the chosen take.
+  const byId = new Map(allShots(project).map((s) => [s.id, s]));
+  const shots = reelOrder(project).map((sid): ShotListRow => {
+    const s = byId.get(sid)!;
+    const picked = s.shot?.picked !== undefined ? s.shot.takes[s.shot.picked] : undefined;
+    const running = s.active && project.jobs.shot?.status === "running";
+    const key1 = s.keyframes?.keys[0] ?? s.seededFrom?.frame ?? null;
+    return {
+      id: s.id, name: s.name, active: s.active, picked: !!picked, key1, size: sizeOf(s.camera) ?? null, line: s.shot?.action ?? "",
+      state: running ? "running" : picked ? "chosen" : s.shot?.takes.length ? "takes" : key1 ? "keys" : "empty",
+      chosen: picked ? (picked.strip ?? null) : null,
+    };
+  });
   return (
-    <main className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 py-8">
-      <StepRail projectId={id} active="shot" states={stepStates(project)} />
+    <main className="flex w-full flex-1 flex-col">
+      <div className="mx-auto w-full max-w-6xl px-4 pt-4">
+        <StepRail projectId={id} active="shot" states={stepStates(project)} />
+      </div>
       <ShotStep
         key={project.activeShot}
-        shots={allShots(project).map((s) => ({ id: s.id, name: s.name, active: s.active, picked: s.shot?.picked !== undefined }))}
+        shots={shots}
+        joins={project.reel?.joins ?? []}
+        status={<FilmStatus jobs={project.jobs} />}
         projectId={id} keyframes={k ?? null} ready={ready} seconds={seconds} shot={project.shot ?? null} job={project.jobs.shot}
         suggested={suggestedKind(project)}
         move={project.camera?.move ?? "static"}
