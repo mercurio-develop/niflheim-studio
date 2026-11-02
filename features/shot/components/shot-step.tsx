@@ -24,7 +24,7 @@ import { PickThumb, ShotFrameContext, type CameraBridge } from "./shot-camera";
 import type { Detail } from "./composer";
 import { SentLine } from "./sent-line";
 import { MakeAll } from "@/features/reel/components/make-all";
-import { GUIDES, guideOf, TakesRail } from "./takes-rail";
+import { GUIDES, guideOf, PendingTake, TakesRail } from "./takes-rail";
 import { restoreTake } from "../actions/shots";
 
 // Actions that only use what is in the keyframes: a prop the keys do not show makes LTX conjure it
@@ -163,6 +163,8 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
   const canGenerate = !busy && !props.keysRunning && !missing;
   const last = takes.at(-1);
   const now: TakeSetup = { in: inShot.filter((x) => x.on).map((x) => x.name), subject: inShot.find((x) => x.id === subject)?.name, expression: expression || undefined, beats: { start: beats.start, then: beats.then || undefined, end: beats.end || undefined }, kind, move: props.move, seconds: Math.round(props.seconds * 10) / 10 };
+  // What a running take's card shows behind it: the sheet a sheet-only take is shot from, else key 1.
+  const startsFrom = (character && !fromKey ? (own?.drawn ?? props.sheet) : props.keyframes?.keys[0]) || null;
   const pendingChanges = last?.setup ? changes(last.setup, now) : [];
   const shotNo = props.shots.findIndex((s) => s.active) + 1;
   // Start -> End chaining in this shot: its keys A -> B (-> C -> D) shot as A_B, B_C, C_D, each
@@ -427,9 +429,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
           onTryAgain={(i) => again(i)}
           running={
             running && props.job ? (
-              <div className="relative aspect-[768/448] overflow-hidden rounded-md border">
-                <FogLoader className="absolute inset-0" message={props.job.detail ?? "Shooting the take"} startedAt={props.job.startedAt} expected={expected * count} onCancel={() => cancelShot(props.projectId)} />
-              </div>
+              <PendingTake job={props.job} character={character} waiting={props.keysRunning} expected={expected * count} preview={startsFrom ? file(startsFrom) : undefined} onStop={() => cancelShot(props.projectId)} />
             ) : null
           }
         />
