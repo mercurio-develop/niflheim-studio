@@ -15,6 +15,14 @@ export const guideOf = (t: Take): TakeGuide => t.guide ?? (t.layout ? "layout" :
 const guideLine = (t: Take) => (/^[A-Z]_[A-Z]( |$)/.test(t.keys) ? `chained ${t.keys.split(" ").join(" + ")}` : GUIDES[guideOf(t)]);
 const scoreLine = (t: Take) => (t.score ? (goodTake(t.score, t.frames) ? "steady" : `pops in ${t.score.popins}/${t.frames} frames`) : null);
 const two = (n: number) => String(n).padStart(2, "0");
+// What a take was sent, as it saved it, so turning someone on or off later does not change it: who and
+// what was on the stage (setup.in, the main character first), the pose from its prompt ("They …",
+// "Halfway through, they …"; never the walk) and what guided it.
+function sentOf(t: Take) {
+  const said = t.prompt ?? "";
+  const pose = [/(?:^|[.!?]\s)They (?!walk steadily across the ground)([^.]+)\./.exec(said)?.[1], /Halfway through, they ([^.]+)\./.exec(said)?.[1]].filter(Boolean).join(", then ");
+  return { in: t.setup?.in ?? [], pose, expression: t.setup?.expression };
+}
 
 // The takes rail beside the player: takes 01..N, one shown at a time (‹ n/N ›, or Up and Down), Enter
 // or Choose makes it the shot's chosen take (pickTake: the one the reel plays and the next shot starts
@@ -105,6 +113,25 @@ export function TakesRail(props: {
             {scoreLine(t) && <span title={t.score && `Camera travel ${t.score.travel.toFixed(0)} px of flow; frames where something appears out of nowhere: ${t.score.popins} of ${t.frames}, worst spike ${t.score.worst.toFixed(1)}`}>· {scoreLine(t)}</span>}
             <span className="font-mono text-[10px]">· seed {t.seed}</span>
           </div>
+          {(() => {
+            const sent = sentOf(t);
+            const rows: [string, string][] = [
+              ["Who and props", t.setup ? sent.in.join(", ") || "no one" : "not kept (an older take)"],
+              ...(sent.pose ? [["Pose", sent.pose] as [string, string]] : []),
+              ...(sent.expression ? [["Expression", sent.expression] as [string, string]] : []),
+              ["Guide", guideLine(t)],
+            ];
+            return (
+              <dl aria-label={`What take ${two(i + 1)} was sent`} className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 text-xs">
+                {rows.map(([k, v]) => (
+                  <div key={k} className="contents">
+                    <dt className="text-muted-foreground">{k}</dt>
+                    <dd className="min-w-0 text-foreground">{v}</dd>
+                  </div>
+                ))}
+              </dl>
+            );
+          })()}
           <div className="flex flex-wrap gap-1">
             <Button size="sm" variant={i === picked ? "outline" : "default"} aria-pressed={i === picked} disabled={props.busy || t.draft || i === picked} onClick={() => choose(i)} title={t.draft ? "A draft is not chosen: shoot it full first" : "This take is the shot's: the reel plays it and the next shot starts on its last frame (Enter)"}>
               <Check data-icon="inline-start" />
