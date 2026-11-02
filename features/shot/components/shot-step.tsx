@@ -12,8 +12,7 @@ import { JobPoller } from "@/features/wizard/components/job-poller";
 import { RecordLine } from "@/features/wizard/components/job-status";
 import type { Job, Keyframes, Shot, ShotKind, TakeSetup } from "@/lib/store";
 import { goodTake } from "@/lib/score";
-import { cn } from "@/lib/utils";
-import { addExpression, cancelShot, chainSegments, deleteTake, oneShot as oneShotAction, removeExpression, saveBeats, setInShot, setShotKind } from "../actions/shot";
+import { addExpression, cancelShot, chainSegments, deleteTake, oneShot as oneShotAction, removeExpression, saveBeats, inShotNames, setInShot, setShotKind } from "../actions/shot";
 import { clayFrameMax } from "../state";
 import { shotCapturer } from "./shot-keyframes";
 import { drawShotSheet, paintedFaces } from "../actions/sheet";
@@ -49,6 +48,8 @@ const EXPRESSIONS = ["calm", "smiling", "curious", "worried", "frightened", "ang
 // keyframes. Each take is kept; pick the one the sequence uses, or download it.
 export function ShotStep(props: { projectId: string; keyframes: Keyframes | null; ready: boolean; seconds: number; shot: Shot | null; job?: Job; keysRunning: boolean; cameraPanel: React.ReactNode; keyPanel: React.ReactNode; shots: ShotTab[]; suggested: ShotKind; sheet: string | null; choices: SheetChoices; faceRef: string | null; move: string; inShot: { id: string; name: string; on: boolean }[]; subject: string | null; expressions: string[] }) {
   const [beats, setBeats] = useState<{ start: string; then: string; end: string }>({ start: props.shot?.beats?.start ?? props.shot?.action ?? "", then: props.shot?.beats?.then ?? "", end: props.shot?.beats?.end ?? "" });
+  // One line by default; the three beats once Advanced is open (or a shot already has them).
+  const [advanced, setAdvanced] = useState(!!(beats.then || beats.end));
   const action = [beats.start, beats.then, beats.end].map((x) => x.trim()).filter(Boolean).join(", then ");
   // Saved a moment after typing: the keyframes paint the later beats, so they must be on the shot first.
   const typed = useRef(false);
@@ -76,7 +77,12 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
     setShown({ off: savedOff, subject: props.subject });
   }
   const off = shown.off ? shown.off.split(",") : [];
-  const inShot = props.inShot.map((x) => ({ ...x, on: !off.includes(x.id) }));
+  // Named as the roster names them (a cast member's name, the character's once renamed).
+  const [names, setNames] = useState<Record<string, string>>({});
+  useEffect(() => {
+    inShotNames(props.projectId).then(setNames, () => {});
+  }, [props.projectId, savedOff]);
+  const inShot = props.inShot.map((x) => ({ ...x, name: names[x.id] ?? x.name, on: !off.includes(x.id) }));
   const mainOn = !off.includes("main");
   const subject = mainOn ? null : (inShot.find((x) => x.on && x.id === shown.subject) ?? inShot.find((x) => x.on && x.id !== "main"))?.id ?? null;
   const setInShotAction = (id: string, on: boolean, star = false) => {
@@ -201,10 +207,10 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
           <h1 className="text-2xl font-semibold tracking-tight">Say what happens</h1>
         </div>
         <ShotTabs projectId={props.projectId} shots={props.shots} locked={running} hasTake={takes.length > 0} />
-        <ShotRow projectId={props.projectId} move={props.move} seconds={props.seconds} locked={locked || running} happens={beats.start} onHappens={(v) => setBeats((b) => ({ ...b, start: v }))} />
+        <ShotRow projectId={props.projectId} move={props.move} seconds={props.seconds} locked={locked || running} cast={inShot} subject={subject} onCast={setInShotAction} beats={beats} onBeat={(id, v) => setBeats((b) => ({ ...b, [id]: v }))} advanced={advanced} onAdvanced={setAdvanced} />
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_16rem]">
         <fieldset disabled={locked} className="contents" title={locked ? "The keyframes are being painted from these settings" : undefined}>
-          <ShotFrameContext.Provider value={{ beats, setBeat: (id, v) => setBeats((b) => ({ ...b, [id]: v })), shot: { label: phase ?? (running ? "Shooting…" : keysFirst && needsKeys && !props.ready ? "Paint keyframes" : count === 1 ? "Shot" : `Shot ${count}`), busy: (pending && !running) || !!phase, disabled: !canGenerate, title: "Draws and paints what is out of date (keyframes, motion guide), then shoots the takes", onShot: () => generate(count) }, face }}>{props.cameraPanel}</ShotFrameContext.Provider>
+          <ShotFrameContext.Provider value={{ beats, advanced, setBeat: (id, v) => setBeats((b) => ({ ...b, [id]: v })), shot: { label: phase ?? (running ? "Shooting…" : keysFirst && needsKeys && !props.ready ? "Paint keyframes" : count === 1 ? "Shot" : `Shot ${count}`), busy: (pending && !running) || !!phase, disabled: !canGenerate, title: "Draws and paints what is out of date (keyframes, motion guide), then shoots the takes", onShot: () => generate(count) }, face }}>{props.cameraPanel}</ShotFrameContext.Provider>
         </fieldset>
         <aside aria-label="The latest take" className="flex min-w-0 flex-col gap-2 rounded-lg border p-2">
           <span className="text-xs text-muted-foreground">Latest take</span>
@@ -227,7 +233,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
         </aside>
         </div>
 
-        <Section id="action" n="2" tone="bg-tone-yellow" title="What happens" line="Who is in the shot (their pose and face are picked under the picture). What they do is written on the picture above, in three short beats with a verb each. The keyframes after the first are painted with them (Generate paints them again after a change), so the take does what they show; a thing not in the scene (a lantern, a sword) appears out of nowhere."
+        <Section id="action" n="2" tone="bg-tone-yellow" title="What happens" line="Who is in the shot and what they do are said on the shot row above, by name, in one line with a verb (Advanced splits it in three beats). The keyframes after the first are painted with them (Generate paints them again after a change), so the take does what they show; a thing not in the scene (a lantern, a sword) appears out of nowhere."
           summary={props.shot?.action || "Say what the character does"}
           open={!takes.length}
           className="nifl-enter"
@@ -238,33 +244,12 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
             onSubmit={(e) => e.preventDefault()}
           >
             <fieldset disabled={locked} className="contents">
-            <div className="grid grid-cols-[8.5rem_minmax(0,1fr)] items-start gap-x-3 gap-y-2 border-b pb-3">
-              <span className="pt-1 text-xs text-muted-foreground">In this shot</span>
-              <div className="flex flex-col gap-1.5">
-                <div className="flex flex-wrap gap-1.5" role="group" aria-label="Who and what is in this shot">
-                  {inShot.map((x) => (
-                    <span key={x.id} className="inline-flex items-center gap-0.5">
-                      <button type="button" aria-pressed={x.on} disabled={locked} onClick={() => setInShotAction(x.id, !x.on)} className={chip(x.on)}>
-                        {x.name}
-                      </button>
-                      {x.on && x.id !== "main" && !mainOn && (
-                        <button type="button" aria-pressed={subject === x.id} aria-label={`Make ${x.name} the subject`} title="The subject: who the shot is about" disabled={locked} onClick={() => setInShotAction(x.id, true, true)} className={cn("rounded-full px-1 text-sm", subject === x.id ? "text-primary" : "text-muted-foreground hover:text-foreground")}>
-                          {subject === x.id ? "★" : "☆"}
-                        </button>
-                      )}
-                    </span>
-                  ))}
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  {mainOn ? "Tap to leave someone or something out of this shot. The keyframes are drawn again without them." : subject ? "Without the character, ★ marks who or what the shot is about: its sheet guides Character takes." : "Switch something on: the shot needs someone or something to be about."}
-                </p>
-              </div>
-            </div>
+            {!mainOn && !subject && <p className="text-xs text-muted-foreground">Switch something on: the shot needs someone or something to be about.</p>}
             {!action && (
               <div className="-mt-1 flex flex-wrap gap-1.5">
                 {EXAMPLES.map((x) => (
-                  <button key={x.start} type="button" onClick={() => setBeats(x)} className="rounded-full border px-2.5 py-0.5 text-xs text-muted-foreground transition-colors hover:border-ring/60 hover:text-foreground">
-                    {x.start} → {x.end}
+                  <button key={x.start} type="button" onClick={() => setBeats(advanced ? x : { start: x.start, then: "", end: "" })} className="rounded-full border px-2.5 py-0.5 text-xs text-muted-foreground transition-colors hover:border-ring/60 hover:text-foreground">
+                    {advanced ? `${x.start} → ${x.end}` : x.start}
                   </button>
                 ))}
               </div>

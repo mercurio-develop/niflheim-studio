@@ -62,6 +62,12 @@ export function figureNouns(caption: string) {
 }
 // "a hulking forest troll with mossy skin" -> "the hulking forest troll": how later mentions say them.
 export const shortName = (prompt: string) => whoOf(prompt).name.split(/ (?:with|wearing|holding|carrying|in|on|of|who|that) /)[0];
+// Who and what can be in a shot by the names the roster gives them (allCharacters): the main
+// character's own name once renamed, a cast member's, an object's; "main" first.
+export function castNames(p: Pick<Project, "character" | "characterName" | "cast" | "sceneAssets">): Map<string, string> {
+  const main = p.characterName?.trim() || shortName(p.character.prompt ?? "").replace(/^the /, "") || "The character";
+  return new Map([["main", main], ...(p.sceneAssets ?? []).map((a) => [a.id, p.cast?.find((m) => m.id === a.cid)?.name ?? a.name] as [string, string])]);
+}
 // name: their roster name ("Ari"), said for the first guess instead of what they look like.
 export function nameInCaption(caption: string, prompt: string, others: string[] = [], name?: string) {
   const full = shortName(prompt);

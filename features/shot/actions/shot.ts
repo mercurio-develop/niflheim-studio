@@ -15,7 +15,7 @@ import { allShots, getProject, projectDir, updateProject, type Project, type Tak
 import { styleById } from "@/lib/styles";
 import { DEFAULT_NEGATIVE, END_NEW_POSE_STRENGTH, END_STRENGTH, middleImageNode, shapeShot } from "../graph";
 import { asShot, beatsStale, keysProblem, subjectOf, suggestedKind } from "../state";
-import { addHandleImages, addIngredients, chainPairs, HANDLE_NODE, resolveHandles, firstAndLastKeys, firstKeyOnly, figureNouns, namedCaptions, sheetOnly, SHEET_FRAMES, SHEET_NODE, sheetPrompt, shortName, slug, whoOf, withSheet } from "../ingredients";
+import { addHandleImages, addIngredients, castNames, chainPairs, HANDLE_NODE, resolveHandles, firstAndLastKeys, firstKeyOnly, figureNouns, namedCaptions, sheetOnly, SHEET_FRAMES, SHEET_NODE, sheetPrompt, shortName, slug, whoOf, withSheet } from "../ingredients";
 import { expressionCell, faceFixable, matchFace } from "../face";
 import { renderSheet } from "@/features/turnaround/sheet";
 import { PYTHON } from "@/lib/python";
@@ -373,7 +373,7 @@ async function shot(id: string, input: ReturnType<typeof Input.parse>, wait: boo
   const frames = sheet ? SHEET_FRAMES : length;
   // Lightricks: never "clay", "3D" or "Unreal" in a Layout-to-Render prompt, or the take looks like the clip.
   const prompt = sheet?.prompt ?? said(clip ? shotPrompt(v, beats).replace(/\b(clay|3D|Unreal)\b\s*/gi, "") : shotPrompt(v, beats));
-  const names = new Map([["main", whoOf(p.character.prompt ?? "").name.replace(/^the /, "")], ...(p.sceneAssets ?? []).map((a) => [a.id, a.name] as [string, string])]);
+  const names = castNames(p);
   const setup: TakeSetup = { in: [...names].filter(([i]) => !p.shot?.off?.includes(i) && (i === "main" || p.sceneAssets?.find((a) => a.id === i)?.at)).map(([, n]) => n), subject: subjectOf(p)?.name, expression, beats, kind, move: p.camera.move, seconds: Math.round((length / 24) * 10) / 10 };
   const sheetImages = (file: string): [string, string][] => [...(fromKey ? [["1", abs(id, keys[0])] as [string, string]] : []), ...(toKey ? [["2", abs(id, keys.at(-1)!)] as [string, string]] : []), [SHEET_NODE, abs(id, file)]];
   const ms = momentsOf(p.camera);
@@ -525,6 +525,12 @@ export async function setInShot(id: string, raw: unknown) {
     q.shot = { action: "", negative: DEFAULT_NEGATIVE, takes: [], ...q.shot, off: off.filter((x) => ids.has(x)), subject: subject && ids.has(subject) ? subject : undefined };
   });
   done(id);
+}
+
+// Who can be in the shot by their roster names, for the shot row's cast chips.
+export async function inShotNames(id: string): Promise<Record<string, string>> {
+  const p = await getProject(id);
+  return p ? Object.fromEntries(castNames(p)) : {};
 }
 
 // An expression said in your own words, kept for every shot.
