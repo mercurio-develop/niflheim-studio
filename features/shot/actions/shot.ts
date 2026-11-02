@@ -219,7 +219,7 @@ export async function saveBeats(id: string, raw: unknown) {
 // Takes of the shot: LTX-2.5 distilled guided by every keyframe (ends 0.7, middle 0.5), with
 // audio, about 1.5 to 2 minutes each on the 4080 for 97 to 121 frames. With tries > 1 it shoots
 // that many (a new seed each), every one kept: you choose in your own editor.
-// A character take (kind "character"): the sheet's cells said by place, then the shot.
+// A character take (kind "character"): the sheet's cells said one plain sentence each, then the shot.
 // The shot's own sheet when it drew one (an expression, a pose, props), else the character's.
 function sheetFor(p: Project, video: string, expression?: string) {
   const sheet = p.sheet;
