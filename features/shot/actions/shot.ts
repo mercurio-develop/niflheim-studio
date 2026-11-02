@@ -445,7 +445,7 @@ async function shot(id: string, input: ReturnType<typeof Input.parse>, wait: boo
       await ctx.progress(tries > 1 ? `Checking take ${n}` : "Checking the take");
       const [score, strip] = await Promise.all([scoreTake(video), stripOf(video, frames)]);
       await updateProject(id, (q) => {
-        const take = { video: path.relative(projectDir(id), video), action, seed, frames, keys: k?.at ?? "", seconds: Math.round((frames - 1) / 24), at: new Date().toISOString(), score, prompt, kind, layout: !!clip, strip: strip && path.relative(projectDir(id), strip), setup };
+        const take = { video: path.relative(projectDir(id), video), action, seed, frames, keys: k?.at ?? "", seconds: Math.round((frames - 1) / 24), at: new Date().toISOString(), score, prompt, kind, layout: !!clip, strip: strip && path.relative(projectDir(id), strip), setup, ...(input.draft && { draft: true }) };
         q.shot = { action, negative, ...q.shot, takes: [...(q.shot?.takes ?? []), take] };
       });
     }
@@ -611,6 +611,7 @@ export async function pickTake(id: string, raw: unknown) {
   const i = z.number().int().min(0).parse(raw);
   await updateProject(id, (q) => {
     if (!q.shot?.takes[i]) throw new Error("No such take.");
+    if (q.shot.takes[i].draft) throw new Error("A draft is not picked: shoot it full first.");
     q.shot.picked = i;
     q.shot.pickedBy = "you";
   });
