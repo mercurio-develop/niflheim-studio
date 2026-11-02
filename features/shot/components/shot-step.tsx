@@ -29,6 +29,7 @@ import type { PromptParts } from "../ingredients";
 import { MakeAll } from "@/features/reel/components/make-all";
 import { GUIDES, guideOf, PendingTake, TakesRail } from "./takes-rail";
 import { restoreTake } from "../actions/shots";
+import { AssetShelf } from "./asset-shelf";
 
 // Actions that only use what is in the keyframes: a prop the keys do not show makes LTX conjure it
 // mid-take (04_shot ACCEPT proof 6). Props go into the keyframes through @ in What happens.
@@ -462,6 +463,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
         </div>
 
         <aside aria-label="Takes" className="flex min-w-0 flex-col gap-4">
+        <AssetShelf items={inShot} assets={camera?.assets ?? []} carried={pick.props} mainImage={props.faceRef ?? props.sheet} fileUrl={file} onCast={setInShotAction} locked={locked || running} />
         <TakesRail
           projectId={props.projectId}
           takes={takes}
