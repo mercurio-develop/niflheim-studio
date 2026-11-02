@@ -34,7 +34,7 @@ Nodes and weights: [`build/model-files.md`](../build/model-files.md). Audit: `no
 | `02_asset_crop.api.json` | Asset crop |
 | `02_set_paint.api.json` | Set paint |
 | `02_set_fill.api.json` | Set fill |
-| `03_shot.api.json` | LTX-2.5 shot |
+| `03_shot.api.json` | LTX-2.5 shot; a full take with a keyframe guide adds the HD pass in code (`hdPass`, `features/shot/graph.ts`): latent x2 upscale + 3 steps at 1536x896 |
 | `03_shot_layout.api.json` | Shot layout |
 | `03_key_caption.api.json` | Keyframe caption |
 | `03_key_detail.api.json` | Keyframe detail |
@@ -74,7 +74,7 @@ Measured with `scripts/measure_vram.py` (nvidia-smi sampled during a real run, `
 | `02_asset_crop` | 0 | 896x1152 | 1 |
 | `02_set_paint` | 13.82 | 1344x768 | 1 |
 | `02_set_fill` | 13.58 | 1344x768 | 1 |
-| `03_shot` | 13.77 | 768x448 | 97 |
+| `03_shot` | 13.77 | 768x448 (HD pass: 1536x896, same card peak, about 2.2x the time; `_mw/14_polishing/output/hd-shot`) | 97 |
 | `03_shot_layout` | 13.95 | 768x448 | 97 |
 | `03_key_caption` | 1.75 | 896x1152 | 1 |
 | `03_key_detail` | 13.85 | 896x1152 | 1 |
