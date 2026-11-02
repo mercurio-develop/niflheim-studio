@@ -2,27 +2,57 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { Plus } from "lucide-react";
-import { SIZES, type SizeId } from "@/lib/camera";
+import { MOVES, SIZES, type SizeId } from "@/lib/camera";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { chip } from "@/features/scene/components/chip";
 import { addCastMember, castToPlace } from "@/features/scene/actions/assets";
 import { setShotSize, shotSize } from "../actions/shots";
+import { SHOT_TYPES } from "../state";
+import { slug } from "../ingredients";
+import type { CameraBridge } from "./shot-camera";
+import { OptionalDetails, PaceMeter, PopChip, WhatHappens, type Detail, type Mention } from "./composer";
 
-type Beats = { start: string; then: string; end: string };
 export type Says = { who: string; text: string };
 export type CastChip = { id: string; name: string; on: boolean };
 
-// The shot in one row at the top of the Film step: who is in it by name (always shown; a tap leaves
-// them out, ★ marks who it is about when the main character is out), its size (Long, Mid, Close-up,
-// Over-the-shoulder; a pick sets the framing and a gentle move on the stage) and what happens in
-// one line, then what one of them says (Says: who speaks, the words alone). A roster character with a
-// finished turnaround who is not on the stage gets '+ place': it stands them on the floor beside the
-// main character, in front of the camera. Advanced is the shot's one fold: here it splits the line in three beats (first, as the camera moves, by the end); the shot page opens the rest of it with it.
-export function ShotRow(props: { projectId: string; move: string; seconds: number; locked?: boolean; cast: CastChip[]; subject: string | null; onCast: (id: string, on: boolean, star?: boolean) => void; beats: Beats; onBeat: (id: keyof Beats, v: string) => void; advanced: boolean; onAdvanced: (open: boolean) => void; says: Says; onSays: (s: Says) => void }) {
+// One opener each: what the character does first (the rest of the beats are under Optional details).
+const EXAMPLES = ["stands still, breathing slowly", "looks around warily", "lowers their head"];
+
+// The shot composer at the top of the Film step: five controls. What happens, one sentence where @
+// names the cast, a prop or the place (each a chip; a click swaps who). Then a row of chips: Who
+// (each one in or out, ★ who it is about when the main character is out, the face in the main
+// character's or the subject's panel), Size (Long, Mid, Close-up, Over-the-shoulder: the framing and
+// a gentle move), Camera (the presets the picture flies) and Says (who speaks, the words alone, and
+// whether they fit the shot). A roster character with a finished turnaround not on the stage gets
+// '+ place': it stands them on the floor beside the main character. The rest of the shot (beats,
+// chain, guide, frames, the sheet by hand) is under Optional details.
+export function ShotRow(props: {
+  projectId: string;
+  move: string;
+  seconds: number;
+  sayFor: number; // how long the take is, for the line's pace
+  locked?: boolean;
+  cast: CastChip[];
+  subject: string | null;
+  onCast: (id: string, on: boolean, star?: boolean) => void;
+  start: string;
+  onStart: (v: string) => void;
+  says: Says;
+  onSays: (s: Says) => void;
+  camera: CameraBridge | null;
+  fileUrl: (f: string) => string;
+  face: React.ReactNode;
+  details: Detail[];
+  detailsOpen: boolean;
+  onDetailsOpen: (open: boolean) => void;
+  onReset: () => void;
+}) {
   const [size, setSize] = useState<SizeId | "">("");
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const [open, setOpen] = useState<string | null>(null);
+  const opener = (id: string) => ({ open: open === id, onOpen: (o: boolean) => setOpen(o ? id : null) });
   useEffect(() => {
     shotSize(props.projectId).then((s) => setSize(s ?? ""), () => setSize(""));
   }, [props.projectId, props.move, props.seconds]);
@@ -43,29 +73,68 @@ export function ShotRow(props: { projectId: string; move: string; seconds: numbe
     );
   const pick = (s: SizeId) => {
     setSize(s);
+    setOpen(null);
     start(() => setShotSize(props.projectId, s).then(() => setError(null), (e: Error) => setError(e.message)));
   };
-  const line = SIZES.find((x) => x.id === size)?.line;
+  const sizeSpec = SIZES.find((x) => x.id === size);
   const mainOn = props.cast.find((x) => x.id === "main")?.on ?? false;
   const names = props.cast.filter((x) => x.on).map((x) => x.name);
   const speakers = props.cast.filter((x) => x.on);
   const speaker = speakers.find((x) => x.id === props.says.who) ?? speakers.find((x) => x.id === props.subject) ?? speakers[0];
+  // Whose face the take's expression is: the main character's, else the subject's.
+  const faceOf = mainOn ? "main" : props.subject;
+
+  // What @ lists: the cast in the shot (an asset with a picture by its @handle, the main character by
+  // name), the props with a picture, and the place.
+  const assets = props.camera?.assets ?? [];
+  const mentions: Mention[] = [
+    ...props.cast.map((x): Mention => {
+      const a = assets.find((y) => y.id === x.id);
+      const pic = a?.image ? (a.kind === "character" ? (a.cutouts?.front ?? a.image) : (a.views?.front ?? a.image)) : undefined;
+      return { key: x.id, name: x.name, insert: a?.image ? `@${slug(a.name)}` : x.name, kind: a && a.kind !== "character" ? "prop" : "cast", image: pic };
+    }),
+    ...assets.filter((a) => a.image && !props.cast.some((x) => x.id === a.id)).map((a): Mention => ({ key: a.id, name: a.name, insert: `@${slug(a.name)}`, kind: a.kind === "character" ? "cast" : "prop", image: a.views?.front ?? a.image })),
+    { key: "place", name: "the place", insert: "the place", kind: "place" },
+  ];
+
+  const preset = SHOT_TYPES.find((x) => x.id === props.camera?.preset);
+  const cameraLabel = preset?.label ?? MOVES.find((x) => x.id === props.move)?.label ?? "By hand";
 
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Who is in this shot">
-        <span className="mr-1 text-xs text-muted-foreground">In this shot</span>
-        {props.cast.map((x) => (
-          <span key={x.id} className="inline-flex items-center gap-0.5">
-            <button type="button" aria-pressed={x.on} disabled={props.locked} onClick={() => props.onCast(x.id, !x.on)} title={x.on ? `Leave ${x.name} out of this shot` : `Put ${x.name} in this shot`} className={chip(x.on)}>
-              {x.name}
+    <div className="flex flex-col gap-2" role="group" aria-label="The shot">
+      <WhatHappens
+        value={props.start}
+        onValue={props.onStart}
+        mentions={mentions}
+        fileUrl={props.fileUrl}
+        locked={props.locked}
+        placeholder={names.length > 1 ? `What happens: ${names[0]} and ${names[1]} face each other (@ names someone)` : `What happens: ${names[0] ?? "they"} stands still, breathing slowly (@ names someone)`}
+      />
+      {!props.start.trim() && (
+        <div className="flex flex-wrap gap-1.5">
+          {EXAMPLES.map((x) => (
+            <button key={x} type="button" disabled={props.locked} onClick={() => props.onStart(`${names[0] ?? "They"} ${x}`)} className={chip(false)}>
+              {x}
             </button>
+          ))}
+        </div>
+      )}
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="mr-0.5 text-xs text-muted-foreground">Who</span>
+        {props.cast.map((x) => (
+          <PopChip key={x.id} {...opener(`who:${x.id}`)} on={x.on} label={`${x.name}${props.subject === x.id ? " ★" : ""}`} title={x.name} disabled={props.locked}>
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={x.on} onChange={() => props.onCast(x.id, !x.on)} className="accent-primary" />
+              In this shot
+            </label>
             {x.on && x.id !== "main" && !mainOn && (
-              <button type="button" aria-pressed={props.subject === x.id} aria-label={`Make ${x.name} the subject`} title="The subject: who the shot is about" disabled={props.locked} onClick={() => props.onCast(x.id, true, true)} className={cn("rounded-full px-1 text-sm", props.subject === x.id ? "text-primary" : "text-muted-foreground hover:text-foreground")}>
-                {props.subject === x.id ? "★" : "☆"}
-              </button>
+              <label className="flex items-center gap-2" title="The subject: who the shot is about">
+                <input type="radio" checked={props.subject === x.id} onChange={() => props.onCast(x.id, true, true)} className="accent-primary" />
+                The shot is about {x.name}
+              </label>
             )}
-          </span>
+            {x.on && faceOf === x.id ? props.face : x.on && <span className="text-muted-foreground">The face is set on {mainOn ? "the main character" : "who the shot is about"}.</span>}
+          </PopChip>
         ))}
         {roster.map((m) => (
           <button key={m.cid} type="button" disabled={props.locked || pending} onClick={() => place(m)} title={`Stand ${m.name} on the floor in front of the camera, beside the main character`} className={cn(chip(false), "inline-flex items-center gap-1 border-dashed")}>
@@ -74,38 +143,38 @@ export function ShotRow(props: { projectId: string; move: string; seconds: numbe
             <span className="text-muted-foreground">place</span>
           </button>
         ))}
-        {!names.length && <span className="text-xs text-destructive">Put someone or something in the shot.</span>}
-      </div>
-      <div role="group" aria-label="The shot" className="grid items-center gap-2 sm:grid-cols-[11rem_minmax(0,1fr)]">
-        <select aria-label="Size" value={size} disabled={props.locked || pending} onChange={(e) => e.target.value && pick(e.target.value as SizeId)} title={line ?? "Set by hand: pick a size to start again from it"} className="h-9 rounded-md border bg-background px-2 text-sm">
-          {!size && <option value="">By hand</option>}
+        <span className="mx-1 h-4 w-px bg-border" aria-hidden />
+        <PopChip {...opener("size")} on={!!sizeSpec} label={`Size · ${sizeSpec?.label ?? "by hand"}`} title="Size" disabled={props.locked || pending}>
           {SIZES.map((x) => (
-            <option key={x.id} value={x.id}>
-              {x.label}
-            </option>
+            <button key={x.id} type="button" aria-pressed={size === x.id} onClick={() => pick(x.id)} className="flex flex-col items-start rounded-md border px-2 py-1 text-left hover:border-ring/60 aria-pressed:border-primary">
+              <span className="text-foreground">{x.label}</span>
+              <span className="text-muted-foreground">{x.line}</span>
+            </button>
           ))}
-        </select>
-        <Input aria-label="What happens" value={props.beats.start} disabled={props.locked} onChange={(e) => props.onBeat("start", e.target.value)} placeholder={names.length > 1 ? `What happens: ${names[0]} and ${names[1]} face each other` : `What happens: ${names[0] ?? "they"} stands still, breathing slowly`} maxLength={300} />
-        <select aria-label="Who says the line" value={speaker?.id ?? ""} disabled={props.locked || !speakers.length} onChange={(e) => props.onSays({ who: e.target.value, text: props.says.text })} title="Who says the line" className="h-9 rounded-md border bg-background px-2 text-sm">
-          {!speaker && <option value="">No one in the shot</option>}
-          {speakers.map((x) => (
-            <option key={x.id} value={x.id}>
-              {x.name} says
-            </option>
+        </PopChip>
+        <PopChip {...opener("camera")} on={!!preset} label={`Camera · ${cameraLabel}`} title="Camera" disabled={props.locked || !props.camera?.ready}>
+          {SHOT_TYPES.map((x) => (
+            <button key={x.id} type="button" aria-pressed={preset?.id === x.id} onClick={() => (props.camera?.apply(x.id), setOpen(null))} className="flex flex-col items-start rounded-md border px-2 py-1 text-left hover:border-ring/60 aria-pressed:border-primary">
+              <span className="text-foreground">{x.label}</span>
+              <span className="text-muted-foreground">{x.line}</span>
+            </button>
           ))}
-        </select>
-        <Input aria-label="Says" value={props.says.text} disabled={props.locked || !speaker} onChange={(e) => props.onSays({ who: speaker?.id ?? "", text: e.target.value })} placeholder={`Says: the words alone, no quotes (empty: ${speaker?.name ?? "no one"} says nothing)`} maxLength={300} />
+          <span className="text-muted-foreground">The move by hand, its length and moments are on the picture (More).</span>
+        </PopChip>
+        <PopChip {...opener("says")} on={!!props.says.text.trim()} label={props.says.text.trim() && speaker ? `${speaker.name}: “${props.says.text.trim()}”` : "Says · nothing"} title="Says" disabled={props.locked || !speakers.length}>
+          <select aria-label="Who says the line" value={speaker?.id ?? ""} onChange={(e) => props.onSays({ who: e.target.value, text: props.says.text })} className="h-8 rounded-md border bg-background px-2 text-xs">
+            {speakers.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.name} says
+              </option>
+            ))}
+          </select>
+          <Input aria-label="Says" autoFocus value={props.says.text} onChange={(e) => props.onSays({ who: speaker?.id ?? "", text: e.target.value })} placeholder="the words alone, no quotes (empty: no line)" maxLength={300} className="h-8 text-xs" />
+          <PaceMeter text={props.says.text} seconds={props.sayFor} />
+        </PopChip>
       </div>
-      <details open={props.advanced} onToggle={(e) => props.onAdvanced(e.currentTarget.open)} className="text-sm">
-        <summary className="cursor-pointer text-xs text-muted-foreground hover:text-foreground">Advanced</summary>
-        <p className="mt-1 text-xs text-muted-foreground">Open for the whole shot: three beats here, and on the picture and in Takes the camera&apos;s More, Fly, moments, Shoot the pair, the sheet by hand, the prompt, Same seed and Lock camera.</p>
-        <div className="mt-2 grid gap-2 sm:grid-cols-[11rem_minmax(0,1fr)] sm:items-center">
-          <span className="text-xs text-muted-foreground">As the camera moves</span>
-          <Input aria-label="As the camera moves" value={props.beats.then} disabled={props.locked} onChange={(e) => props.onBeat("then", e.target.value)} placeholder="turns their head toward the camera" maxLength={300} />
-          <span className="text-xs text-muted-foreground">By the end</span>
-          <Input aria-label="By the end" value={props.beats.end} disabled={props.locked} onChange={(e) => props.onBeat("end", e.target.value)} placeholder="narrows their eyes, shoulders tense" maxLength={300} />
-        </div>
-      </details>
+      {!names.length && <p className="text-xs text-destructive">Put someone or something in the shot.</p>}
+      <OptionalDetails details={props.details} open={props.detailsOpen} onOpen={props.onDetailsOpen} onReset={props.onReset} locked={props.locked} />
       {error && <p className="text-xs text-destructive">{error}</p>}
     </div>
   );
