@@ -44,10 +44,12 @@ type BeatId = (typeof BEATS)[number]["id"];
 // shot is the one Shot button of the shot, kept by the shot page and worn by the picture.
 // count is how many takes one Shot makes, picked right beside it; cost says how long they take.
 export type ShotState = { label: string; busy: boolean; disabled: boolean; title: string; onShot: () => void; onDraft: () => void; draftTitle: string; count: number; onCount: (n: number) => void; cost: string };
-// face is the shot row's Face picker, kept by the shot page (the expression is the take's).
 // advanced is the shot's one Advanced fold: the three beats, the camera's More, Fly, moments and
 // Shoot the pair here; onAdvanced opens or closes it from the picture.
-export const ShotFrameContext = createContext<{ beats: Record<BeatId, string>; advanced?: boolean; onAdvanced?: (open: boolean) => void; setBeat: (id: BeatId, v: string) => void; shot: ShotState; face?: React.ReactNode } | null>(null);
+// onCamera hands the composer (shot-row.tsx) what only the picture holds: the shot's assets for its
+// @ list, and the preset the camera wears with a way to pick another.
+export type CameraBridge = { assets: SceneAsset[]; preset?: string; ready: boolean; apply: (id: string) => void };
+export const ShotFrameContext = createContext<{ beats: Record<BeatId, string>; advanced?: boolean; onAdvanced?: (open: boolean) => void; setBeat: (id: BeatId, v: string) => void; shot: ShotState; onCamera?: (c: CameraBridge) => void } | null>(null);
 
 // The strip on the picture: start pose, the three lines, end pose. A line edits in place and frames
 // the end it belongs to (the first line the start, the last the end; the middle keeps the end shown).
@@ -191,6 +193,16 @@ export function ShotCamera(props: { projectId: string; set: SetData | null; plac
     setOverview(on);
   };
   const urls = (c: Partial<Record<string, string>>) => urlsOf(props.projectId, c);
+  const preset = (id: string, side?: 1 | -1) => {
+    const p = SHOT_TYPES.find((x) => x.id === id);
+    if (p && ready) pick({ ...presetMove(cam!, { at: pl!.at!, height: pl!.height, turn: pl!.turn }, p, side ?? move.side ?? 1), subject: move.subject, pose: move.pose, focus: move.focus });
+  };
+  const presetRef = useRef(preset);
+  useEffect(() => void (presetRef.current = preset));
+  const onCamera = frameCtx?.onCamera;
+  useEffect(() => {
+    onCamera?.({ assets: props.assets, preset: move.preset, ready, apply: (id) => presetRef.current(id) });
+  }, [onCamera, props.assets, move.preset, ready]);
   // Finished poses only (all four views cut out); the card wears the shot's first pose here.
   const ready4 = finishedPoses(props.poses);
 
@@ -335,10 +347,7 @@ export function ShotCamera(props: { projectId: string; set: SetData | null; plac
         onPlay={setPlaying}
         ready={ready}
         presets={SHOT_TYPES}
-        onPreset={(id, side) => {
-          const p = SHOT_TYPES.find((x) => x.id === id);
-          if (p && ready) pick({ ...presetMove(cam!, { at: pl!.at!, height: pl!.height, turn: pl!.turn }, p, side), subject: move.subject, pose: move.pose, focus: move.focus });
-        }}
+        onPreset={preset}
         more={more}
         onMore={setMore}
         extra={
@@ -380,8 +389,8 @@ export function ShotCamera(props: { projectId: string; set: SetData | null; plac
             {viewer}
             {inFrame && !props.noMain && (
               // The shot row: the pose Key 1 wears (the card on the stage and the shot's sheet both
-              // read it) and the face (the sheet's expression and Key 1's face).
-              <div className="flex flex-wrap items-start gap-x-6 gap-y-2" role="group" aria-label="Pose and face">
+              // read it); the face is on the Who chip above (shot-row.tsx).
+              <div className="flex flex-wrap items-start gap-x-6 gap-y-2" role="group" aria-label="Pose">
                 <div className="flex min-w-0 flex-col gap-1">
                   <span className="text-xs text-muted-foreground">Pose</span>
                   <div className="flex gap-1.5 overflow-x-auto" role="group" aria-label="Pose">
@@ -390,7 +399,6 @@ export function ShotCamera(props: { projectId: string; set: SetData | null; plac
                     ))}
                   </div>
                 </div>
-                {frameCtx?.face}
               </div>
             )}
             {more && <MomentsBar
