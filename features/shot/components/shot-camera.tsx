@@ -12,7 +12,7 @@ import { finishedPoses, fileUrl, urlsOf } from "@/lib/stage-context";
 import { ViewSwitch } from "@/features/scene/components/view-switch";
 import { DEFAULT_MOVE, cardAt, clampWalk, presetMove, frameCount, inside, momentsOf, placeAt, poses, tooClose, type CameraMove, type Moment, type Vec } from "@/lib/camera";
 import { saveMoments } from "../actions/moments";
-import { shootPair } from "../actions/layout";
+import { shotPair } from "../actions/layout";
 import { Clapperboard } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { LoadingDots } from "@/components/loading-dots";
@@ -41,10 +41,10 @@ const BEATS = [
   { id: "end", label: "By the end", placeholder: "narrows their eyes, shoulders tense" },
 ] as const;
 type BeatId = (typeof BEATS)[number]["id"];
-// shoot is the one Shoot button of the shot, kept by the shot page and worn by the picture.
-export type ShootState = { label: string; busy: boolean; disabled: boolean; title: string; onShoot: () => void };
+// shot is the one Shot button of the shot, kept by the shot page and worn by the picture.
+export type ShotState = { label: string; busy: boolean; disabled: boolean; title: string; onShot: () => void };
 // face is the shot row's Face picker, kept by the shot page (the expression is the take's).
-export const ShotFrameContext = createContext<{ beats: Record<BeatId, string>; setBeat: (id: BeatId, v: string) => void; shoot: ShootState; face?: React.ReactNode } | null>(null);
+export const ShotFrameContext = createContext<{ beats: Record<BeatId, string>; setBeat: (id: BeatId, v: string) => void; shot: ShotState; face?: React.ReactNode } | null>(null);
 
 // The strip on the picture: start pose, the three lines, end pose. A line edits in place and frames
 // the end it belongs to (the first line the start, the last the end; the middle keeps the end shown).
@@ -232,7 +232,7 @@ export function ShotCamera(props: { projectId: string; set: SetData | null; plac
 
   const frameCtx = useContext(ShotFrameContext);
   const inFrame = !!frameCtx;
-  // The layout pair (actions/layout.ts shootPair): this sentence once with the keys and the clay
+  // The layout pair (actions/layout.ts shotPair): this sentence once with the keys and the clay
   // clip, once with the move in words only. The server says what is missing; it needs today's clip.
   const [pairing, setPairing] = useState(false);
   const [pairError, setPairError] = useState<string | null>(null);
@@ -241,7 +241,7 @@ export function ShotCamera(props: { projectId: string; set: SetData | null; plac
     setPairing(true);
     setPairError(null);
     const { start, then, end } = frameCtx.beats;
-    shootPair(props.projectId, { beats: { start, then: then || undefined, end: end || undefined } })
+    shotPair(props.projectId, { beats: { start, then: then || undefined, end: end || undefined } })
       .catch((e: Error) => setPairError(e.message))
       .finally(() => setPairing(false));
   };
@@ -316,12 +316,12 @@ export function ShotCamera(props: { projectId: string; set: SetData | null; plac
         extra={
           frameCtx && (
             <>
-              <Button size="sm" disabled={frameCtx.shoot.disabled} onClick={frameCtx.shoot.onShoot} title={frameCtx.shoot.title}>
-                {frameCtx.shoot.busy ? <LoadingDots /> : <Clapperboard data-icon="inline-start" />}
-                {frameCtx.shoot.label}
+              <Button size="sm" disabled={frameCtx.shot.disabled} onClick={frameCtx.shot.onShot} title={frameCtx.shot.title}>
+                {frameCtx.shot.busy ? <LoadingDots /> : <Clapperboard data-icon="inline-start" />}
+                {frameCtx.shot.label}
               </Button>
               {more && (
-                <Button variant="ghost" size="sm" disabled={pairing || frameCtx.shoot.busy || frameCtx.beats.start.trim().length < 3} onClick={pair} title="Shoot this sentence twice with one seed: with the keys and the clay clip, and with the move in words only">
+                <Button variant="ghost" size="sm" disabled={pairing || frameCtx.shot.busy || frameCtx.beats.start.trim().length < 3} onClick={pair} title="Shoot this sentence twice with one seed: with the keys and the clay clip, and with the move in words only">
                   {pairing ? <LoadingDots /> : <Clapperboard data-icon="inline-start" />}
                   Shoot the pair
                 </Button>
@@ -364,8 +364,8 @@ export function ShotCamera(props: { projectId: string; set: SetData | null; plac
               onAdd={add}
               onDelete={(i) => (setMoments(ms.filter((_, j) => j !== i)), setSel(null))}
               onFrame={(i, f) => setMoments(ms.map((x, j) => (j === i ? { ...x, frame: Math.min(ms[i + 1].frame - 8, Math.max(ms[i - 1].frame + 8, f)) } : x)))}
-              canShoot={free && sel !== null}
-              onShoot={() => probe.current && sel !== null && setMoments(ms.map((x, i) => (i === sel ? { ...x, camera: { ...probe.current! } } : x)))}
+              canShot={free && sel !== null}
+              onShot={() => probe.current && sel !== null && setMoments(ms.map((x, i) => (i === sel ? { ...x, camera: { ...probe.current! } } : x)))}
               warnings={warnings}
             />}
           </>

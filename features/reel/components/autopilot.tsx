@@ -9,7 +9,7 @@ import { More, Section } from "@/components/section";
 import { KeyCapture } from "@/features/scene/components/key-capture";
 import type { StagePose } from "@/features/scene/components/stage-viewer";
 import { saveCamera } from "@/features/scene/actions/camera";
-import { oneShoot, shotBeats } from "@/features/shot/actions/shot";
+import { oneShot, shotBeats } from "@/features/shot/actions/shot";
 import { clayFrameMax } from "@/features/shot/state";
 import { selectShot } from "@/features/shot/actions/shots";
 import { cardAt, frameCount, keyFrames, poses, type CameraMove } from "@/lib/camera";
@@ -114,7 +114,7 @@ export function AutopilotPanel(props: { projectId: string; shots: PilotShot[]; p
         const clay = await captureKeys(move, true);
         if (clay.some((b) => b.size >= clayFrameMax(clay.length))) throw new Error("A clay frame came out too big to send; shorten the move.");
         clay.forEach((b, k) => form.set(`f${k}`, new File([b], `${k}.jpg`, { type: "image/jpeg" })));
-        await oneShoot(id, form, { beats: beatsOf(plan.find((p) => p.shot === st.shot)!.action), tries: 3 });
+        await oneShot(id, form, { beats: beatsOf(plan.find((p) => p.shot === st.shot)!.action), tries: 3 });
         await wait(id, "keyframes");
         await wait(id, "shot");
       } else if (st.kind === "take" || st.kind === "pick") {

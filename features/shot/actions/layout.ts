@@ -50,7 +50,7 @@ export async function saveClay(id: string, form: FormData) {
 const PAIR_FRAMES = [0, 32, 64, 96];
 const PairInput = z.object({ beats: z.object({ start: z.string().trim().min(3).max(300), then: z.string().trim().max(300).optional(), end: z.string().trim().max(300).optional() }), seed: z.number().int().min(0).max(2 ** 31).optional() });
 
-export async function shootPair(id: string, raw: unknown) {
+export async function shotPair(id: string, raw: unknown) {
   const { beats, seed = Math.floor(Math.random() * 2 ** 31) } = PairInput.parse(raw);
   const p = await getProject(id);
   if (!p?.camera) throw new Error("Choose a camera move first.");

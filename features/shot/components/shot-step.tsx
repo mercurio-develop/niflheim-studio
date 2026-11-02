@@ -13,9 +13,9 @@ import { RecordLine } from "@/features/wizard/components/job-status";
 import type { Job, Keyframes, Shot, ShotKind, TakeSetup } from "@/lib/store";
 import { goodTake } from "@/lib/score";
 import { cn } from "@/lib/utils";
-import { addExpression, cancelShot, chainSegments, deleteTake, oneShoot as oneShootAction, removeExpression, saveBeats, setInShot, setShotKind } from "../actions/shot";
+import { addExpression, cancelShot, chainSegments, deleteTake, oneShot as oneShotAction, removeExpression, saveBeats, setInShot, setShotKind } from "../actions/shot";
 import { clayFrameMax } from "../state";
-import { shootCapturer } from "./shot-keyframes";
+import { shotCapturer } from "./shot-keyframes";
 import { drawShotSheet, paintedFaces } from "../actions/sheet";
 import { chip } from "@/features/scene/components/chip";
 import { ShotTabs, type ShotTab } from "./shot-tabs";
@@ -99,7 +99,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
   const [keysFirst, setKeysFirst] = useState(false);
   const generate = (tries: number, seed?: number) =>
     run(async () => {
-      const c = shootCapturer();
+      const c = shotCapturer();
       const form = new FormData();
       try {
         if ((!character || fromKey) && !props.ready && !c?.keysCurrent) {
@@ -115,7 +115,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
           frames.forEach((b, i) => form.set(`f${i}`, new File([b], `${i}.jpg`, { type: "image/jpeg" })));
         }
         setPhase("Sending");
-        await oneShootAction(props.projectId, form, { beats, tries, expression: expression || undefined, fromKey: character && fromKey, seed, line: character ? line : undefined, keysOnly: keysFirst && needsKeys && !props.ready });
+        await oneShotAction(props.projectId, form, { beats, tries, expression: expression || undefined, fromKey: character && fromKey, seed, line: character ? line : undefined, keysOnly: keysFirst && needsKeys && !props.ready });
         setLine(undefined);
       } finally {
         setPhase(null);
@@ -204,7 +204,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
         <ShotRow projectId={props.projectId} move={props.move} seconds={props.seconds} locked={locked || running} happens={beats.start} onHappens={(v) => setBeats((b) => ({ ...b, start: v }))} />
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_16rem]">
         <fieldset disabled={locked} className="contents" title={locked ? "The keyframes are being painted from these settings" : undefined}>
-          <ShotFrameContext.Provider value={{ beats, setBeat: (id, v) => setBeats((b) => ({ ...b, [id]: v })), shoot: { label: phase ?? (running ? "Shooting…" : keysFirst && needsKeys && !props.ready ? "Paint keyframes" : count === 1 ? "Shoot" : `Shoot ${count}`), busy: (pending && !running) || !!phase, disabled: !canGenerate, title: "Draws and paints what is out of date (keyframes, motion guide), then shoots the takes", onShoot: () => generate(count) }, face }}>{props.cameraPanel}</ShotFrameContext.Provider>
+          <ShotFrameContext.Provider value={{ beats, setBeat: (id, v) => setBeats((b) => ({ ...b, [id]: v })), shot: { label: phase ?? (running ? "Shooting…" : keysFirst && needsKeys && !props.ready ? "Paint keyframes" : count === 1 ? "Shot" : `Shot ${count}`), busy: (pending && !running) || !!phase, disabled: !canGenerate, title: "Draws and paints what is out of date (keyframes, motion guide), then shoots the takes", onShot: () => generate(count) }, face }}>{props.cameraPanel}</ShotFrameContext.Provider>
         </fieldset>
         <aside aria-label="The latest take" className="flex min-w-0 flex-col gap-2 rounded-lg border p-2">
           <span className="text-xs text-muted-foreground">Latest take</span>
@@ -348,7 +348,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
             <span className="font-mono text-[11px] text-muted-foreground">
               ~{Math.round((expected * count) / 60)} min · {Math.round(seconds * 10) / 10} s each with sound
             </span>
-            <span className="ml-auto text-xs text-muted-foreground">Shoot is on the picture above</span>
+            <span className="ml-auto text-xs text-muted-foreground">Shot is on the picture above</span>
             {last?.setup && (
               <p className="w-full text-xs text-muted-foreground">
                 {pendingChanges.length ? <>Next take: <span className="text-foreground">{pendingChanges.join(" · ")}</span></> : "Same setup as the last take: a new seed only."}

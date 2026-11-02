@@ -8,7 +8,7 @@ import { saveCamera } from "../actions/camera";
 import { chip } from "./chip";
 
 // The camera move on the shot's picture. The bar holds the preset, the length, Play and More (and
-// what the page hands it, Shoot); More opens framing, move, walk, distance, height, Around, Focus
+// what the page hands it, Shot); More opens framing, move, walk, distance, height, Around, Focus
 // and Ease. It renders absolute pieces, so it goes inside the stage's frame. The path shows in the
 // stage (from above), Play flies it, and frames that leave the space the stage holds are counted.
 // Saved a moment after the last change.
@@ -25,7 +25,7 @@ export function CameraSection(props: {
   playing: boolean;
   onPlay: (on: boolean) => void;
   ready: boolean; // a character stands on the stage
-  extra?: React.ReactNode; // the last thing on the bar: Shoot
+  extra?: React.ReactNode; // the last thing on the bar: Shot
   presets?: { id: string; label: string; line: string; actor: string }[]; // one click: framing, move and the actor's walk
   onPreset?: (id: string, side: 1 | -1) => void;
   more: boolean; // the expert panel open
