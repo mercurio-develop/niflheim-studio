@@ -87,16 +87,17 @@ function shotPrompt(p: Project, b: Beats) {
   const pov = m?.framing === "pov";
   const cam = MOVE_WORDS[m?.move ?? "static"];
   const clean = (x?: string) => x?.trim().replace(/[.\s]+$/, "");
+  const locked = p.shot?.lockedCamera?.sentence; // a take's camera line, kept: only the action changes
   const lines = [
-    `${FRAMING_WORDS[m?.framing ?? "painting"]}${p.set?.prompt ? ` of ${clean(p.set.prompt)}` : ""}.`,
+    locked ?? `${FRAMING_WORDS[m?.framing ?? "painting"]}${p.set?.prompt ? ` of ${clean(p.set.prompt)}` : ""}.`,
     pov ? `Seen through the eyes of ${clean(p.character.prompt)}, who ${clean(b.start)}.` : `${capital(clean(p.character.prompt)!)} ${clean(b.start)}.`,
     cast(p) ? `Also in the scene: ${cast(p)}.` : "",
     m?.walk ? "They walk steadily across the ground." : "",
     poseOf(p, m?.pose) ? `They ${poseOf(p, m?.pose)}.` : "",
     m?.poseThen ? `Halfway through, they ${poseOf(p, m.poseThen) ?? "return to how they stood at first"}.` : "",
-    clean(b.then) ? `As the camera ${cam.move}, the character ${clean(b.then)}.` : `The camera ${cam.move}.`,
+    locked ? (clean(b.then) ? `Meanwhile, the character ${clean(b.then)}.` : "") : clean(b.then) ? `As the camera ${cam.move}, the character ${clean(b.then)}.` : `The camera ${cam.move}.`,
     clean(b.end) ? `A moment later, the character ${clean(b.end)}.` : "",
-    pov ? "" : `The shot ends ${cam.ends}.`,
+    pov || locked ? "" : `The shot ends ${cam.ends}.`,
     keysPhrase(p),
     `One continuous take with no cuts, ${style}, consistent art style.`,
     focusPhrase(m),

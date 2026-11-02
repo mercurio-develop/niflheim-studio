@@ -6,7 +6,7 @@ import { videoLine } from "../actions/shot";
 
 // The Generated video line a Character take will send, closed until asked for. An edit replaces the
 // built line for the next take only (the parent clears it once that take is sent); Reset restores it.
-export function SentLine(props: { projectId: string; beats: { start: string; then: string; end: string }; expression: string; edited: string | undefined; onEdit: (text: string | undefined) => void }) {
+export function SentLine(props: { projectId: string; beats: { start: string; then: string; end: string }; expression: string; locked?: string; edited: string | undefined; onEdit: (text: string | undefined) => void }) {
   const [open, setOpen] = useState(false);
   const [built, setBuilt] = useState("");
   const { start, then, end } = props.beats;
@@ -24,6 +24,11 @@ export function SentLine(props: { projectId: string; beats: { start: string; the
     <details className="text-xs" onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary className="cursor-pointer text-muted-foreground hover:text-foreground">Prompt</summary>
       <div className="mt-2 flex flex-col gap-2">
+        {props.locked && (
+          <p aria-label="The locked camera line" title="Locked from a take: unlock it in Takes to change the camera" className="rounded-md border bg-muted px-2 py-1.5 text-xs text-muted-foreground">
+            {props.locked}
+          </p>
+        )}
         <textarea
           aria-label="The Generated video line"
           rows={6}
