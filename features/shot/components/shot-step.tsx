@@ -22,7 +22,8 @@ import { changes } from "../setup";
 import { lockTakeCamera, unlockCamera } from "../actions/camera-lock";
 import { PickThumb, ShotFrameContext, type CameraBridge } from "./shot-camera";
 import type { Detail } from "./composer";
-import { SentLine } from "./sent-line";
+import { ModelPrompt } from "./model-prompt";
+import type { PromptParts } from "../ingredients";
 import { MakeAll } from "@/features/reel/components/make-all";
 import { GUIDES, guideOf, PendingTake, TakesRail } from "./takes-rail";
 import { restoreTake } from "../actions/shots";
@@ -71,7 +72,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
   const kind = props.shot?.kind ?? props.suggested;
   const [expression, setExpression] = useState(props.shot?.expression ?? "");
   const [fromKey, setFromKey] = useState(true);
-  const [line, setLine] = useState<string | undefined>(); // the Generated video line, edited for the next take only
+  const [edits, setEdits] = useState<PromptParts>({}); // What the model is told, edited for the next take only
   const own = props.shot?.sheet;
   const [pick, setPick] = useState<{ expression?: string; pose?: string; props: string[] }>({ expression: own?.expression, pose: own?.pose, props: own?.props ?? [] });
   const toggleProp = (id: string) => setPick((x) => ({ ...x, props: x.props.includes(id) ? x.props.filter((p) => p !== id) : x.props.length < 2 ? [...x.props, id] : x.props }));
@@ -129,8 +130,8 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
           frames.forEach((b, i) => form.set(`f${i}`, new File([b], `${i}.jpg`, { type: "image/jpeg" })));
         }
         setPhase("Sending");
-        await oneShotAction(props.projectId, form, { beats: use?.beats ?? beats, tries, expression: use ? use.expression : expression || undefined, fromKey: character && fromKey, seed, line: character ? line : undefined, keysOnly: !draft && keysFirst && needsKeys && !props.ready, draft });
-        setLine(undefined);
+        await oneShotAction(props.projectId, form, { beats: use?.beats ?? beats, tries, expression: use ? use.expression : expression || undefined, fromKey: character && fromKey, seed, parts: edits, keysOnly: !draft && keysFirst && needsKeys && !props.ready, draft });
+        setEdits({});
       } finally {
         setPhase(null);
       }
@@ -142,7 +143,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
       const use = await restoreTake(props.projectId, i);
       setBeats({ start: use.beats.start, then: use.beats.then ?? "", end: use.beats.end ?? "" });
       setExpression(use.expression ?? "");
-      setLine(undefined);
+      setEdits({});
       await shoot(1, seed, false, use);
     });
   const [error, setError] = useState<string | null>(null);
@@ -411,6 +412,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
             {character && !fromKey && <p className="text-xs text-muted-foreground">Not needed: the character&apos;s sheet guides this shot. Tick “Start from the first frame” in Optional details, Guide, to use key 1.</p>}
             <ShotFrameContext.Provider value={frameValue}>{props.keyPanel}</ShotFrameContext.Provider>
           </div>
+          <ModelPrompt projectId={props.projectId} kind={kind} beats={beats} expression={expression} says={says} version={`${props.move}|${inShot.filter((x) => x.on).map((x) => x.id)}|${subject}|${fromKey}|${props.shot?.lockedCamera?.sentence}|${props.shot?.sheet?.drawn}`} locked={props.shot?.lockedCamera?.sentence} edits={edits} onEdits={setEdits} onBeats={setBeats} onSays={setSays} />
         </div>
 
 
@@ -455,7 +457,6 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
                   <div className="flex min-w-0 flex-col gap-1.5">
                     <RecordLine projectId={props.projectId} again={`${props.job?.status}${own?.drawn}${props.sheet}`} />
                     <span className="text-xs text-muted-foreground">{own ? "This shot's sheet, drawn by the last take from its pose, face and @handles" : "The next take draws this shot's sheet from its pose, face and @handles"}</span>
-                    {advanced && <SentLine projectId={props.projectId} beats={beats} expression={expression} locked={props.shot?.lockedCamera?.sentence} edited={line} onEdit={setLine} />}
                   </div>
                 </div>
               ) : (
