@@ -295,6 +295,7 @@ async function refine(id: string, which: number[], reroll = false) {
         images: [["1", abs(id, k.raw[i])], ...(ref ? [["30", ref] as [string, string]] : [])],
         output: "28",
         outDir,
+        check: true,
       });
       if (!(await ctx.alive())) return;
       // Only with a character on: a barrel has no face or hands to fix.
@@ -313,6 +314,7 @@ async function refine(id: string, which: number[], reroll = false) {
           images: [["1", image]],
           output: "8",
           outDir: `${outDir}-detail`,
+          check: true,
         });
         if (!(await ctx.alive())) return;
       }

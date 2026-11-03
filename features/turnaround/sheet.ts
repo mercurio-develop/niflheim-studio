@@ -21,7 +21,9 @@ const run = promisify(execFile);
 const DRAW = path.join(/* turbopackIgnore: true */ process.cwd(), "scripts", "make_sheet.py");
 
 const FACES: [string, string, string][] = [
-  ["front", "Face · front", "from the front"],
+  // "from the front" overflowed Qwen-Image-Edit on the troll's front view (noise on int8, black on
+  // fp8 and bf16, every seed); "looking straight at the camera" painted it (14_polishing).
+  ["front", "Face · front", "looking straight at the camera"],
   ["threequarter", "Face · three-quarter", "from a three-quarter angle"],
   ["side", "Face · side", "in side profile"],
 ];
@@ -65,7 +67,9 @@ export async function paintCell(id: string, cid: string, cell: SheetCell, ctx: J
   const from = await fromOf(id, cid, cell);
   if (!from) return;
   const dir = charDir(cid, `sheet/${cell.id}-${Date.now().toString(36)}`);
-  const [image] = await runWorkflow({ workflow: "01_edit.api.json", onSubmit: ctx.track, set: [["17", "prompt", cell.prompt], ["22", "seed", seed()]], images: [["1", abs(id, from)]], output: "28", outDir: abs(id, dir) });
+  // A sheet planned before the rewording (FACES) still says "from the front"; it is painted with today's words.
+  const prompt = cell.id === "face-front" ? cell.prompt.replace(/(face|head) from the front:/, "$1 looking straight at the camera:") : cell.prompt;
+  const [image] = await runWorkflow({ workflow: "01_edit.api.json", onSubmit: ctx.track, set: [["17", "prompt", prompt], ["22", "seed", seed()]], images: [["1", abs(id, from)]], output: "28", outDir: abs(id, dir), check: true });
   if (!(await ctx.alive())) return;
   // Items are cut out for the sheet's grey cells; faces keep their own grey.
   const [cutout] = cell.kind === "item" ? await runWorkflow({ workflow: "02_cutout.api.json", onSubmit: ctx.track, images: [["1", image]], output: "6", outDir: abs(id, `${dir}/cut`) }) : [undefined];

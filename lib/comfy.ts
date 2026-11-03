@@ -1,5 +1,8 @@
 import { readFile, mkdir, writeFile } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import path from "node:path";
+import { PYTHON } from "./python";
 import { Comfy } from "@comfyorg/sdk";
 import { peakGb as vramPeak } from "./vram";
 
@@ -38,6 +41,7 @@ export type RunSpec = {
   timeoutMs?: number;
   onSubmit?: (comfyJobId: string) => unknown; // so the job can be cancelled while it runs
   edit?: (graph: Record<string, { class_type: string; inputs: Record<string, unknown> }>) => void; // reshape the graph before it is sent (e.g. one guide per keyframe)
+  check?: boolean; // a picture that came out as noise or one flat colour throws (scripts/broken_picture.py)
 };
 
 // Local card guard: refuse before queue what cannot run here. Never on Comfy Cloud; never throws
@@ -199,7 +203,18 @@ export async function runWorkflow(spec: RunSpec): Promise<string[]> {
     files.push(file);
   }
   if (!files.length) files.push(...(await fromHistory(job.id, spec)));
+  if (spec.check) for (const f of files) await assertPicture(f);
   return files;
+}
+
+// A model that overflows returns noise or a black frame as a normal success; kept, it became the
+// sheet's front face and every take was matched to it (troll project, 2026-11-02).
+const run = promisify(execFile);
+const BROKEN_PICTURE = path.join(/* turbopackIgnore: true */ process.cwd(), "scripts", "broken_picture.py");
+async function assertPicture(file: string) {
+  const { stdout } = await run(PYTHON, ["-I", BROKEN_PICTURE, file]);
+  const { broken } = JSON.parse(stdout) as { broken: "noise" | "flat" | null };
+  if (broken) throw new Error(`The picture came out as ${broken === "noise" ? "noise" : "one flat colour"} (the model overflowed): try again, or change the words.`);
 }
 
 // SaveGLB writes under a "3d" key, which the SDK's outputs leave out. ComfyUI's own history
