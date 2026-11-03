@@ -34,12 +34,13 @@ export async function saveClay(id: string, form: FormData) {
   const dir = path.join(projectDir(id), `shot/clay/${Date.now().toString(36)}`);
   await mkdir(dir, { recursive: true });
   for (const [i, f] of files.entries()) await writeFile(path.join(dir, `${String(i).padStart(3, "0")}.jpg`), Buffer.from(await f.arrayBuffer()));
-  // Joined into the MP4 as a job (a few seconds, but never inside the request).
+  // Joined into the MP4 as a job (a few seconds, but never inside the request). It is ffmpeg, not
+  // the GPU, so it runs beside the keyframes One Shoot has just started for the same shoot.
   await startJob(id, "layout", async (ctx) => {
     const clip = path.join(dir, "clay.mp4");
     await run("ffmpeg", ["-loglevel", "error", "-y", "-framerate", "24", "-i", path.join(dir, "%03d.jpg"), "-vf", "scale=768:448", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", clip]);
     if (await ctx.alive()) await updateProject(id, (q) => void (q.layout = { clip: rel(id, clip), key, frames, at: new Date().toISOString() }));
-  }, "Joining the clay clip");
+  }, "Joining the clay clip", ["keyframes"]);
   revalidatePath(`/p/${id}/shot`);
 }
 
