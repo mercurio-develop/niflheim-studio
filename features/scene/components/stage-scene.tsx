@@ -66,6 +66,12 @@ export function StageScene(props: {
 // thing follows the gizmo here at once and is saved a moment after the last change, through the
 // same actions the Scene uses (place, turn and height). main: the placement as saved; assets, blocks:
 // as saved.
+// The heights the server takes (placeCharacter 0.5-3 m, placeAsset 0.1-10 m): Scale stops there.
+// Past them every save of that pick was refused, its moves and turns too (they send the height).
+export const MAIN_HEIGHT = [0.5, 3] as const;
+export const ASSET_HEIGHT = [0.1, 10] as const;
+export const clampHeight = (h: number, [lo, hi]: readonly [number, number]) => Math.min(hi, Math.max(lo, h));
+
 export function useStageEdits(projectId: string, main: { at: StagePoint; height: number; turn: number } | null, assets: SceneAsset[], blocks: Block[]) {
   const [picked, setPicked] = useState<StagePick>(null);
   const [mainSpot, setMainSpot] = useState<{ at: StagePoint; turn: number; height: number } | null>(null);
@@ -108,8 +114,8 @@ export function useStageEdits(projectId: string, main: { at: StagePoint; height:
     main: liveMain,
     assets: liveAssets,
     blocks: liveBlocks,
-    onMoveMain: (at: StagePoint, turn: number, height: number) => setMainSpot({ at, turn, height }),
-    onMoveAsset: (id: string, at: StagePoint, turn: number, height: number) => setSpots((s) => ({ ...s, [id]: { at, turn, height } })),
+    onMoveMain: (at: StagePoint, turn: number, height: number) => setMainSpot({ at, turn, height: clampHeight(height, MAIN_HEIGHT) }),
+    onMoveAsset: (id: string, at: StagePoint, turn: number, height: number) => setSpots((s) => ({ ...s, [id]: { at, turn, height: clampHeight(height, ASSET_HEIGHT) } })),
     onMoveBlock: (id: string, at: StagePoint) => setBlockAt((b) => ({ ...b, [id]: at })),
   };
 }

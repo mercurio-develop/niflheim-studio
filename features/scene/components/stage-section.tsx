@@ -13,7 +13,7 @@ import { cancelSet, cancelStage, cutOutCharacter, placeCharacter, rebuildStage, 
 import { placeAsset } from "../actions/assets";
 import { AssetsPanel } from "./assets-panel";
 import { assetReady } from "./scene-assets";
-import { StageScene } from "./stage-scene";
+import { ASSET_HEIGHT, clampHeight, MAIN_HEIGHT, StageScene } from "./stage-scene";
 import { urlsOf } from "@/lib/stage-context";
 import { chip } from "./chip";
 import type { CastOption } from "./cast-picker";
@@ -223,8 +223,8 @@ export function StageSection(props: {
                 main={ready && at ? { cutouts: urlsOf(props.projectId, props.placement!.cutouts), at, height, turn } : null}
                 picked={pickedCharacter ? { kind: "main", id: "main" } : pickedAsset ? { kind: "asset", id: pickedAsset } : picked ? { kind: "block", id: picked } : null}
                 onPick={(x) => (x?.kind === "main" ? pickCharacter() : x?.kind === "asset" ? pickAsset(x.id) : pickBlock(x?.kind === "block" ? x.id : null))}
-                onMoveMain={(p, t, h) => (setAt(p), setTurn(t), setHeight(h))}
-                onMoveAsset={(id, p, t, h) => spot(id, { at: p, turn: t, height: h })}
+                onMoveMain={(p, t, h) => (setAt(p), setTurn(t), setHeight(clampHeight(h, MAIN_HEIGHT)))}
+                onMoveAsset={(id, p, t, h) => spot(id, { at: p, turn: t, height: clampHeight(h, ASSET_HEIGHT) })}
                 onMoveBlock={(id, p) => change(id, { at: p })}
               />
             )}
