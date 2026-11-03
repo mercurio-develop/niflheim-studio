@@ -5,7 +5,6 @@ import { promisify } from "node:util";
 import { runWorkflow } from "@/lib/comfy";
 import type { JobCtx } from "@/lib/jobs";
 import { characterImage, fourLegs, viewImage } from "@/lib/progress";
-import { styleById } from "@/lib/styles";
 import { PYTHON } from "@/lib/python";
 import { charDir, charOf, getProject, projectDir, updateProject, type Project, type SheetCell, type SheetRow, type ViewId } from "@/lib/store";
 
@@ -32,16 +31,14 @@ const face = (from: string) => `A close-up portrait of this same character's fac
 // An animal's close-up is of its head alone: "a portrait, head and shoulders" gave the fox a shirt
 // and a man's shoulders, and the views that followed it stood up on two legs.
 const animalFace = (from: string) => `A close-up of this same animal's head ${from}: the head and the top of the neck filling the frame, the same muzzle, ears, eyes, fur, markings and colours, the same art style. It is an animal: no clothes, no human body, no shoulders. Plain light grey background, no text.`;
-// A prop is painted from these words alone (Z-Image, 01_concept), in the character's style
-// (paintCell adds it). Painted as an edit of the character it took the character with it: the
-// fox's cup came out in the colour of her trousers, her phone showed her face on its screen.
-const item = (thing: string) => `A single ${thing} on its own, a plain everyday object, a clean product shot that shows its shape, colour and details. Nothing else in the picture: no character, no person, no animal, no hands, no eyes or face on it. Plain light grey background, no text.`;
-// The style without what only a character has: "big expressive eyes" put googly eyes on the
-// kids3d cup and phone, and "cute" alone still drew a smile on the cup.
-const propStyle = (style: string | undefined) =>
-  styleById(style).phrase.split(/,\s*/).filter((x) => !/\b(eyes?|expressions?|faces?|smil\w*)\b/i.test(x)).join(", ").replace(/\b(cute|kind|friendly)\s+/gi, "");
+// A prop is painted from these words alone (Z-Image, 01_concept), as a plain everyday object with
+// none of the character's style: the props are simple things the character holds, not part of
+// their look. Painted as an edit of the character it took the character with it (the fox's cup in
+// the colour of her trousers, her face on her phone), and with the character's style the kids3d
+// cup grew eyes and a smile.
+const item = (thing: string) => `A simple plain ${thing} on its own, an ordinary everyday object with no decoration, a clean studio product photo that shows its shape, colour and material, soft even light. Nothing else in the picture: no character, no person, no animal, no hands, no eyes or face on it. Plain light grey background, no text.`;
 // Sheets planned before carry the old edit wording; their props are painted with today's words.
-const OLD_ITEM = /^Show only the character's /;
+const OLD_ITEM = /^(Show only the character's |A single )/;
 
 // An expression of the face, painted from the front close-up so it stays the same person.
 export const expressionCell = (word: string): SheetCell => ({
@@ -87,13 +84,11 @@ export async function paintCell(id: string, cid: string, cell: SheetCell, ctx: J
   });
 }
 
-// A prop from its words and the character's style, one square Z-Image picture, then cut out for
-// the sheet's grey cells.
+// A prop from its words alone, one square Z-Image picture, then cut out for the sheet's grey cells.
 async function paintItem(id: string, cid: string, cell: SheetCell, dir: string, ctx: JobCtx) {
   const p = await getProject(id);
   if (!p) return;
-  const words = OLD_ITEM.test(cell.prompt) ? item(cell.label) : cell.prompt;
-  const prompt = `${words} ${propStyle(charOf(p, cid).character.style)}.`;
+  const prompt = OLD_ITEM.test(cell.prompt) ? item(cell.label) : cell.prompt;
   const [image] = await runWorkflow({ workflow: "01_concept.api.json", onSubmit: ctx.track, set: [["5", "text", prompt], ["8", "seed", seed()], ["7", "batch_size", 1], ["7", "width", 1024], ["7", "height", 1024]], output: "10", outDir: abs(id, dir) });
   if (!(await ctx.alive())) return;
   const [cutout] = await runWorkflow({ workflow: "02_cutout.api.json", onSubmit: ctx.track, images: [["1", image]], output: "6", outDir: abs(id, `${dir}/cut`) });
