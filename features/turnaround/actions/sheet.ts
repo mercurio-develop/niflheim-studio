@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { cancelJob, startJob } from "@/lib/jobs";
+import { cancelJob, queueJob } from "@/lib/jobs";
 import { viewImage } from "@/lib/progress";
 import { CID, charKey, charOf, getProject, updateProject } from "@/lib/store";
 import { drawSheet, expressionCell, paintCell, paintSheet, planCells } from "../sheet";
@@ -32,7 +32,7 @@ export async function makeSheet(id: string, rawItems: unknown, rawCid?: unknown,
   const p = await getProject(id);
   if (!p) throw new Error("Project not found.");
   if (!viewImage(p, "front", cid)) throw new Error("Generate the turnaround first: the sheet is painted from its views.");
-  await startJob(id, jobKey(cid), (ctx) => paintSheet(id, cid, items, ctx, expressions), "Painting the sheet");
+  await queueJob(id, jobKey(cid), (ctx) => paintSheet(id, cid, items, ctx, expressions), "Painting the sheet");
   done(id);
 }
 
@@ -50,7 +50,7 @@ export async function rerollCell(id: string, rawCell: unknown, rawPrompt?: unkno
     const c = charOf(q, cid).sheet?.cells.find((x) => x.id === cellId);
     if (c) c.prompt = next.prompt;
   });
-  await startJob(
+  await queueJob(
     id,
     jobKey(cid),
     async (ctx) => {
@@ -77,7 +77,7 @@ export async function addExpression(id: string, rawWord: unknown, rawCid?: unkno
     const s = charOf(q, cid).sheet;
     if (s) s.cells = [...s.cells.filter((c) => c.id !== cell.id), cell];
   });
-  await startJob(id, jobKey(cid), (ctx) => paintCell(id, cid, cell, ctx), `Painting ${word}`);
+  await queueJob(id, jobKey(cid), (ctx) => paintCell(id, cid, cell, ctx), `Painting ${word}`);
   done(id);
 }
 
@@ -98,7 +98,7 @@ export async function addItem(id: string, rawWord: unknown, rawCid?: unknown) {
     const s = charOf(q, cid).sheet;
     if (s) s.cells = [...s.cells, cell];
   });
-  await startJob(
+  await queueJob(
     id,
     jobKey(cid),
     async (ctx) => {
@@ -122,7 +122,7 @@ export async function removeCell(id: string, rawCell: unknown, rawCid?: unknown)
     item = s.cells.some((c) => c.id === cellId && c.kind === "item");
     s.cells = s.cells.filter((c) => !(c.id === cellId && (c.kind === "expression" || c.kind === "item")));
   });
-  if (item) await startJob(id, jobKey(cid), () => drawSheet(id, cid), "Drawing the sheet");
+  if (item) await queueJob(id, jobKey(cid), () => drawSheet(id, cid), "Drawing the sheet");
   done(id);
 }
 
@@ -132,7 +132,7 @@ export async function redrawSheet(id: string, rawCid?: unknown) {
   const cid = Cid.parse(rawCid) ?? "c1";
   const p = await getProject(id);
   if (!p || !charOf(p, cid).sheet) throw new Error("Make the sheet first.");
-  await startJob(id, jobKey(cid), () => drawSheet(id, cid), "Drawing the sheet");
+  await queueJob(id, jobKey(cid), () => drawSheet(id, cid), "Drawing the sheet");
   done(id);
 }
 

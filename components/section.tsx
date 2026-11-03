@@ -80,7 +80,8 @@ export const OPEN_SECTION = "nifl:open-section";
 // Options and experiments a step does not need for its one job: folded until asked for, marked
 // Advanced so it is seen, with a hint that says what is inside and that it is optional.
 // `open` works like Section's: it opens again whenever it turns true and never folds by itself.
-export function More(props: { label?: string; summary?: string; hint?: string; open?: boolean; children: React.ReactNode }) {
+// id: an anchor for SectionNav, which opens the fold before scrolling to it (as Section does).
+export function More(props: { id?: string; label?: string; summary?: string; hint?: string; open?: boolean; children: React.ReactNode }) {
   const due = props.open ?? false;
   const [open, setOpen] = useState(due);
   const [lastDue, setLastDue] = useState(due);
@@ -89,8 +90,14 @@ export function More(props: { label?: string; summary?: string; hint?: string; o
     if (due) setOpen(true);
   }
   const body = useId();
+  useEffect(() => {
+    if (!props.id) return;
+    const show = (e: Event) => (e as CustomEvent<string>).detail === props.id && setOpen(true);
+    window.addEventListener(OPEN_SECTION, show);
+    return () => window.removeEventListener(OPEN_SECTION, show);
+  }, [props.id]);
   return (
-    <div className="flex min-w-0 flex-col gap-3 border-t pt-3">
+    <div id={props.id} className="flex min-w-0 scroll-mt-20 flex-col gap-3 border-t pt-3">
       <AdvancedToggle label={props.label ?? "More"} summary={open ? undefined : props.summary} open={open} controls={body} onClick={() => setOpen(!open)} />
       {props.hint && <p className="-mt-1 max-w-prose text-xs leading-5 text-muted-foreground">{props.hint}</p>}
       <div id={body} hidden={!open} className="flex min-w-0 flex-col gap-4">

@@ -345,7 +345,7 @@ export function TurnaroundSections(props: {
         </SectionFire>
       </Section>
 
-      <More label="Poses" hint="Optional: the same character painted in other poses (sitting, running, waving). A shot can start from a pose instead of the standing turnaround." summary={props.poses.length ? props.poses.map((p) => p.label).join(", ") : "the same character in other poses, for shots"} open={props.poses.some((p) => props.jobs[`pose:${p.id}`]?.status === "running")}>
+      <More id="poses" label="Poses" hint="Optional: the same character painted in other poses (sitting, running, waving). A shot can start from a pose instead of the standing turnaround." summary={props.poses.length ? props.poses.map((p) => p.label).join(", ") : "the same character in other poses, for shots"} open={props.poses.some((p) => ["running", "queued"].includes(props.jobs[`pose:${p.id}`]?.status ?? ""))}>
         <PosesPanel cid={props.cid} projectId={props.projectId} poses={props.poses} jobs={props.jobs} locked={!!props.locked || !image("front")} busy={blocked} />
       </More>
 

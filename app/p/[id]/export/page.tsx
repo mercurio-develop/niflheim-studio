@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { sweepStale } from "@/lib/jobs";
 import { notFound, redirect } from "next/navigation";
 import { reelOrder } from "@/features/reel/clips";
 import { effectsOf } from "@/features/reel/effects";
@@ -12,6 +13,8 @@ import { allShots, getProject, reelTake } from "@/lib/store";
 
 async function Export({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  // A job left running or waiting by a server restart would lock the project for good (lib/jobs.ts).
+  await sweepStale(id);
   const project = await getProject(id);
   if (!project) notFound();
   if (!project.character.doneAt) redirect(`/p/${id}/character`);

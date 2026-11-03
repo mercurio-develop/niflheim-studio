@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { ASSET_VIEWS } from "@/lib/asset-3d";
 import { runWorkflow } from "@/lib/comfy";
-import { cancelJob, startJob, type JobCtx } from "@/lib/jobs";
+import { cancelJob, queueJob, type JobCtx } from "@/lib/jobs";
 import { viewImage } from "@/lib/progress";
 import { CID, charDir, charKey, charOf, getProject, projectDir, updateProject, type AssetView, type CharacterPose } from "@/lib/store";
 
@@ -91,7 +91,15 @@ export async function makePose(id: string, raw: unknown, rawCid?: unknown) {
     const c = charOf(q, cid);
     c.poses = [...(c.poses ?? []), { id: pid, label, prompt, views: {}, cutouts: {} }];
   });
-  await startJob(id, jobKey(pid, cid), (ctx) => build(id, pid, ctx, cid), `Painting ${label.toLowerCase()}`);
+  // A pose whose job cannot start (refused, or blocked) leaves the list again: it used to stay as
+  // "Not painted yet" with nothing painting it.
+  await queueJob(id, jobKey(pid, cid), (ctx) => build(id, pid, ctx, cid), `Painting ${label.toLowerCase()}`).catch(async (e: unknown) => {
+    await updateProject(id, (q) => {
+      const c = charOf(q, cid);
+      c.poses = (c.poses ?? []).filter((x) => x.id !== pid);
+    });
+    throw e;
+  });
   done(id);
 }
 
@@ -106,7 +114,7 @@ export async function remakePose(id: string, rawPid: string, rawCid?: unknown) {
     const x = charOf(q, cid).poses?.find((y) => y.id === pid);
     if (x) Object.assign(x, { views: {}, cutouts: {} });
   });
-  await startJob(id, jobKey(pid, cid), (ctx) => build(id, pid, ctx, cid), `Painting ${pose.label.toLowerCase()}`);
+  await queueJob(id, jobKey(pid, cid), (ctx) => build(id, pid, ctx, cid), `Painting ${pose.label.toLowerCase()}`);
   done(id);
 }
 
@@ -143,7 +151,7 @@ export async function remakePoseView(id: string, rawPid: string, rawView: string
   if (!pose) throw new Error("No such pose.");
   if (view !== "front" && !pose.views.front) throw new Error("Paint the front of this pose first.");
   if (view === "front" && !viewImage(p, "front", cid)) throw new Error("Generate the turnaround first.");
-  await startJob(id, charKey(cid, `pose:${pid}:${view}`), (ctx) => paintPoseView(id, pid, view, ctx, cid, override), `Painting ${pose.label.toLowerCase()} ${LABELS[view]}`);
+  await queueJob(id, charKey(cid, `pose:${pid}:${view}`), (ctx) => paintPoseView(id, pid, view, ctx, cid, override), `Painting ${pose.label.toLowerCase()} ${LABELS[view]}`);
   done(id);
 }
 

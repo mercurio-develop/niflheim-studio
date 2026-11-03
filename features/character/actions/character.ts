@@ -5,7 +5,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { runWorkflow } from "@/lib/comfy";
-import { cancelJob, startJob, type JobCtx } from "@/lib/jobs";
+import { cancelJob, queueJob, startJob, type JobCtx } from "@/lib/jobs";
 import { cropBox, maskBox, pngSize, removePrompt, type Box } from "@/lib/brush";
 import { parentIn, stackMoves } from "@/lib/history";
 import { mergeParts, partsFromTags, partSearches } from "@/lib/parts";
@@ -78,7 +78,7 @@ export async function generateConcepts(id: string, options: { reseed?: boolean; 
   const prompt = options.prompt !== undefined ? Prompt.parse(options.prompt) : c0.prompt;
   const seed = options.reseed || options.style || options.prompt !== undefined ? newSeed() : c0.seed;
   const reference = c0.reference;
-  await startJob(id, charKey(cid, "concepts"), async ({ track, alive }) => {
+  await queueJob(id, charKey(cid, "concepts"), async ({ track, alive }) => {
     let files: string[];
     if (reference) {
       // From a sketch: Qwen-Image-Edit paints over it, one image per run, a new seed each.
@@ -292,7 +292,7 @@ export async function maskPart(id: string, rawPart: string, rawTarget = "charact
   const at = stack.current!;
   const version = currentVersion(stack);
   if (version.parts[part] && (await maskBox(abs(id, version.parts[part])))) return;
-  await startJob(id, keyOf(target, "mask", cid), (ctx) => saveNamedMask(id, target, cid, at, version.image, part, ctx).then(() => undefined));
+  await queueJob(id, keyOf(target, "mask", cid), (ctx) => saveNamedMask(id, target, cid, at, version.image, part, ctx).then(() => undefined));
   done(id);
 }
 
@@ -453,7 +453,7 @@ async function start(id: string, cid: string, target: string, kind: Edit["kind"]
   const stack = stackOf(await load(id), target, cid);
   const at = stack.current!;
   const version = currentVersion(stack);
-  await startJob(id, keyOf(target, jobFor(kind), cid), (ctx) => work({ id, cid, target, at, version, ctx }), detail);
+  await queueJob(id, keyOf(target, jobFor(kind), cid), (ctx) => work({ id, cid, target, at, version, ctx }), detail);
   done(id);
 }
 
@@ -503,7 +503,7 @@ export async function retryEdit(id: string, rawTarget = "character", rawCid?: un
   const at = v.parent;
   const version = stack.versions[at];
   const run = (work: (r: Run) => Promise<void>) =>
-    startJob(id, keyOf(target, jobFor(e.kind), cid), (ctx) => work({ id, cid, target, at, version, ctx }), `Trying ${v.label} again`);
+    queueJob(id, keyOf(target, jobFor(e.kind), cid), (ctx) => work({ id, cid, target, at, version, ctx }), `Trying ${v.label} again`);
   if (e.kind === "add" && e.box) await run((r) => runAdd(r, e.change ?? "", e.box!, e.mask));
   else if (e.kind === "change" && e.mask) await run((r) => runChange(r, e.what || "selection", e.change ?? "", e.mask!));
   else if (e.kind === "remove" && e.mask && e.box) await run((r) => runRemove(r, e.what, e.box!, e.mask!));
@@ -568,7 +568,7 @@ async function repaintWhole(id: string, cid: string, style: ReturnType<typeof st
   const c = charOf(await load(id), cid).character;
   const at = c.current!;
   const version = currentVersion(c);
-  await startJob(
+  await queueJob(
     id,
     charKey(cid, "restyle"),
     async (ctx) => {

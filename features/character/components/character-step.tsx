@@ -4,6 +4,8 @@ import { characterFresh, characterImage } from "@/lib/progress";
 import { TurnaroundSections } from "@/features/turnaround/components/turnaround-step";
 import { SectionNav } from "@/components/section-nav";
 import { JobPoller } from "@/features/wizard/components/job-poller";
+import { JobQueue } from "@/features/wizard/components/job-queue";
+import { sectionStates } from "../state";
 import { NextBar } from "@/features/wizard/components/next-bar";
 import { FadeImage } from "@/components/fade-image";
 import { finishCharacter } from "../actions/character";
@@ -56,7 +58,16 @@ export function CharacterStep({ project, cid = "c1" }: { project: Project; cid?:
   const version = c.current === null ? null : c.versions[c.current];
   const moves = historyMoves(project, cid);
   // Part tags load in the background: only the part chips wait for them, the rest keeps working.
-  const polling = Object.values(project.jobs).some((j) => j.status === "running");
+  const polling = Object.values(project.jobs).some((j) => j.status === "running" || j.status === "queued");
+  // Every job of the project that runs or waits, for the strip at the top (one runs at a time).
+  const queue = Object.entries(project.jobs)
+    .filter(([, j]) => j.status === "running" || j.status === "queued")
+    .sort(([, a], [, b]) => (a.status === b.status ? a.startedAt.localeCompare(b.startedAt) : a.status === "running" ? -1 : 1))
+    .map(([key, j]) => ({ key, status: j.status as "running" | "queued", label: j.detail ?? key, startedAt: j.startedAt }));
+  const states = sectionStates(project, cid, jobs);
+  // A click while another job runs waits its turn (lib/jobs.ts queueJob), so the sections lock
+  // only while this character's turnaround is being made: everything else is painted from it.
+  const turnaroundBusy = ["running", "queued"].includes(jobs.turnaround?.status ?? "");
   // A card per character: its picture and how far it got.
   const cards: RosterCard[] = allCharacters(project).map((ch) => {
     const d = ch.data;
@@ -96,13 +107,14 @@ export function CharacterStep({ project, cid = "c1" }: { project: Project; cid?:
         <JobPoller running={polling} />
         <SectionNav
           items={[
-            { id: "concept", n: "1", title: "Concept", tone: "bg-tone-yellow" },
+            { id: "concept", n: "1", title: "Concept", tone: "bg-tone-yellow", ...states.concept },
             ...(version
               ? [
-                  { id: "edit", n: "2", title: "Edit", tone: "bg-primary" },
-                  { id: "turnaround", n: "3", title: "Turnaround", tone: "bg-tone-lilac" },
-                  { id: "sheet", n: "4", title: "Sheet", tone: "bg-tone-lilac" },
-                  { id: "model", n: "5", title: "3D model", tone: "bg-tone-cyan" },
+                  { id: "edit", n: "2", title: "Edit", tone: "bg-primary", ...states.edit },
+                  { id: "turnaround", n: "3", title: "Turnaround", tone: "bg-tone-lilac", ...states.turnaround },
+                  { id: "sheet", n: "4", title: "Sheet", tone: "bg-tone-lilac", ...states.sheet },
+                  { id: "poses", n: "·", title: "Poses", tone: "bg-tone-lilac", ...states.poses },
+                  { id: "model", n: "5", title: "3D model", tone: "bg-tone-cyan", ...states.model },
                 ]
               : []),
           ]}
@@ -112,6 +124,7 @@ export function CharacterStep({ project, cid = "c1" }: { project: Project; cid?:
             <span className="font-mono text-xs text-muted-foreground">01 · Character</span>
             <h1 className="text-2xl font-semibold tracking-tight">Make your characters</h1>
           </div>
+          <JobQueue projectId={project.id} rows={queue} />
 
           {(() => {
             const open = cards.find((x) => x.id === cid) ?? cards[0];
@@ -172,7 +185,7 @@ export function CharacterStep({ project, cid = "c1" }: { project: Project; cid?:
               views={views}
               fresh={fresh}
               locked={!accepted}
-              busy={polling}
+              busy={turnaroundBusy}
               assets={data.assets ?? []}
               poses={data.poses ?? []}
               mesh={data.mesh ?? null}

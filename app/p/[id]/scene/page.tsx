@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { sweepStale } from "@/lib/jobs";
 import { wizardStates } from "@/features/wizard/states";
 import { notFound, redirect } from "next/navigation";
 import { SceneStep } from "@/features/scene/components/scene-step";
@@ -8,6 +9,8 @@ import { getProject } from "@/lib/store";
 
 async function Scene({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  // A job left running or waiting by a server restart would lock the project for good (lib/jobs.ts).
+  await sweepStale(id);
   const project = await getProject(id);
   if (!project) notFound();
   if (!project.character.doneAt) redirect(`/p/${id}/character`);

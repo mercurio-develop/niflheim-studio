@@ -2,9 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { OPEN_SECTION } from "@/components/section";
+import { Check, Clock } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-export type NavItem = { id: string; n: string; title: string; tone: string };
+// state: how far that section got, shown after its title: a check when done, a pulsing dot while
+// its job runs, a clock while it waits its turn (lib/jobs.ts queueJob). detail: a short count ("2/2").
+export type SectionState = "done" | "running" | "waiting" | "todo";
+export type NavItem = { id: string; n: string; title: string; tone: string; state?: SectionState; detail?: string };
 
 // A step's sections as a sticky list: a click opens the section and scrolls to it; the one in view
 // is marked. Wide screens only; on a phone the sections are one short column anyway.
@@ -49,7 +53,11 @@ export function SectionNav(props: { items: NavItem[] }) {
             >
               <span className={cn("size-2 shrink-0 rounded-full", i.tone)} />
               <span className="font-mono text-[11px]">{i.n}</span>
-              {i.title}
+              <span className="min-w-0 flex-1 truncate">{i.title}</span>
+              {i.detail && <span className="font-mono text-[10px] text-muted-foreground">{i.detail}</span>}
+              {i.state === "done" && <Check aria-label="done" className="size-3.5 shrink-0 text-primary" strokeWidth={3} />}
+              {i.state === "running" && <span aria-label="working" className="size-2 shrink-0 rounded-full bg-primary motion-safe:animate-pulse" />}
+              {i.state === "waiting" && <Clock aria-label="waiting" className="size-3.5 shrink-0 text-muted-foreground" />}
             </button>
           </li>
         ))}

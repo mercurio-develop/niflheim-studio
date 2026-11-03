@@ -7,7 +7,7 @@ import { cropBox, maskBox, pngSize, removePrompt, type Box } from "@/lib/brush";
 import { ASSETS } from "../flags";
 import { paintViews } from "@/lib/asset-3d";
 import { runWorkflow } from "@/lib/comfy";
-import { cancelJob, startJob, type JobCtx } from "@/lib/jobs";
+import { cancelJob, queueJob, startJob, type JobCtx } from "@/lib/jobs";
 import { generateMesh } from "./mesh";
 import { drawSheet, paintSheet } from "../sheet";
 import { partSearches } from "@/lib/parts";
@@ -170,7 +170,7 @@ export async function generateTurnaround(id: string, rawOptions: z.input<typeof 
   const source = p && characterImage(p, cid);
   if (!source) throw new Error("Finish the character first.");
   const views = viewsFor(options);
-  await startJob(
+  await queueJob(
     id,
     charKey(cid, "turnaround"),
     async (ctx) => {
@@ -228,20 +228,20 @@ async function below(id: string, cid: string, cascade: boolean) {
   if (sheet?.drawn && !cascade) return;
   const items = (sheet?.cells ?? []).filter((c) => c.kind === "item").map((c) => c.label);
   const expressions = (sheet?.cells ?? []).filter((c) => c.kind === "expression").map((c) => c.label);
-  const ok = await startJob(id, charKey(cid, "sheet"), (ctx) => paintSheet(id, cid, items, ctx, expressions), "Painting the sheet").then(() => true, () => false);
+  const ok = await queueJob(id, charKey(cid, "sheet"), (ctx) => paintSheet(id, cid, items, ctx, expressions), "Painting the sheet").then(() => true, () => false);
   done(id);
   if (!ok || !cascade || !charOf(p, cid).mesh) return;
   if (await doneJob(id, charKey(cid, "sheet"), 600)) await generateMesh(id, cid).catch(() => {});
 }
 
-// The project once this job has left "running", if it ended done; null if it failed, was
+// The project once this job has left "running" (or "queued"), if it ended done; null if it failed, was
 // cancelled or still runs after `seconds`.
 async function doneJob(id: string, key: string, seconds: number) {
   for (let i = 0; i < seconds; i++) {
     await new Promise((r) => setTimeout(r, 1000));
     const p = await getProject(id);
     const job = p?.jobs[key];
-    if (!p || job?.status === "running") continue;
+    if (!p || job?.status === "running" || job?.status === "queued") continue;
     return job?.status === "done" ? p : null;
   }
   return null;
@@ -271,7 +271,7 @@ export async function generateView(id: string, rawView: string, rawCid?: unknown
   const first = firstView(t.options);
   const anchor = viewImage(p, first, cid);
   if (view !== first && !anchor) throw new Error(`Make the ${label(first).toLowerCase()} view first.`);
-  await startJob(
+  await queueJob(
     id,
     charKey(cid, `view:${view}`),
     (ctx) =>
@@ -305,7 +305,7 @@ export async function makeAssetViews(id: string, rawName: string, rawCid?: unkno
   const cid = Cid.parse(rawCid) ?? "c1";
   const p = await getProject(id);
   if (!(p && charOf(p, cid).assets?.some((a) => a.name === name))) throw new Error(`No asset called ${name}.`);
-  await startJob(id, assetKey(name, cid), (ctx) => paintAsset(id, name, ctx, cid), `Painting the ${name}`);
+  await queueJob(id, assetKey(name, cid), (ctx) => paintAsset(id, name, ctx, cid), `Painting the ${name}`);
   done(id);
 }
 
@@ -314,7 +314,7 @@ export async function makeAllAssetViews(id: string, rawCid?: unknown) {
   const p = await getProject(id);
   const names = ((p && charOf(p, cid).assets) ?? []).map((a) => a.name);
   if (!names.length) throw new Error("No assets yet.");
-  await startJob(
+  await queueJob(
     id,
     charKey(cid, "assets"),
     async (ctx) => {
@@ -392,7 +392,7 @@ export async function replicateEdit(id: string, rawFrom: string, rawTo: string[]
   const stack = p && charOf(p, cid).turnaround?.views[from];
   const e = stack?.versions[stack.current]?.edit;
   if (!e) throw new Error("This view's last version is not an edit.");
-  await startJob(
+  await queueJob(
     id,
     charKey(cid, "replicate"),
     async (ctx) => {

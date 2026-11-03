@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Plus, RefreshCw, Square, Trash2 } from "lucide-react";
+import { Clock, Plus, RefreshCw, Square, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { ImageCard, PromptFold } from "@/components/ui/image-card";
@@ -91,6 +91,8 @@ export function PosesPanel(props: { projectId: string; poses: CharacterPose[]; j
       {props.poses.map((p) => {
         const job = props.jobs[`pose:${p.id}`];
         const running = job?.status === "running";
+        // Made while another job ran: it starts by itself when that one ends (lib/jobs.ts queueJob).
+        const waiting = job?.status === "queued";
         const viewJob = (v: (typeof ORDER)[number]) => props.jobs[`pose:${p.id}:${v}`];
         const ready = ORDER.every((v) => p.cutouts[v]);
         return (
@@ -103,6 +105,11 @@ export function PosesPanel(props: { projectId: string; poses: CharacterPose[]; j
                     <LoadingDots />
                     {job.detail}
                   </span>
+                ) : waiting ? (
+                  <span className="inline-flex items-center gap-1.5">
+                    <Clock className="size-3.5" />
+                    Waiting its turn: starts when the job before it ends
+                  </span>
                 ) : job?.status === "error" ? (
                   <span className="text-destructive">Failed: {job.error}</span>
                 ) : ready ? (
@@ -110,11 +117,16 @@ export function PosesPanel(props: { projectId: string; poses: CharacterPose[]; j
                 ) : ORDER.some((v) => p.views[v]) ? (
                   "A view is missing: Again on the empty one"
                 ) : (
-                  "Not painted yet"
+                  <span className="inline-flex items-center gap-2">
+                    Not painted yet
+                    <Button size="xs" disabled={blocked} onClick={() => run(() => remakePose(props.projectId, p.id, props.cid))}>
+                      Paint
+                    </Button>
+                  </span>
                 )}
               </span>
-              {running ? (
-                <Button variant="ghost" size="icon" aria-label={`Stop painting ${p.label}`} onClick={() => run(() => cancelPose(props.projectId, p.id, props.cid))}>
+              {running || waiting ? (
+                <Button variant="ghost" size="icon" aria-label={waiting ? `Take ${p.label} out of the queue` : `Stop painting ${p.label}`} onClick={() => run(() => cancelPose(props.projectId, p.id, props.cid))}>
                   <Square />
                 </Button>
               ) : (
