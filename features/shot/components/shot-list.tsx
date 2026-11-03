@@ -110,7 +110,7 @@ export function ShotList(props: { projectId: string; shots: ShotListRow[]; joins
 
   return (
     <div className="flex flex-col gap-2">
-      <ol aria-label="Shots" className="flex flex-col gap-1">
+      <ol aria-label="Shots" className="flex flex-col gap-1.5">
         {order.map((s, i) =>
           renaming === s.id ? (
             <li key={s.id}>
@@ -153,7 +153,7 @@ export function ShotList(props: { projectId: string; shots: ShotListRow[]; joins
                 saveOrder(next.map((x) => x.id));
               }}
               className={cn(
-                "group relative flex h-[52px] items-center gap-2 rounded-md border px-2 py-1 text-xs transition-colors",
+                "group relative flex min-h-16 items-center gap-2.5 rounded-lg border px-2.5 py-2 text-xs transition-colors",
                 s.active ? "border-primary/60 bg-muted/70 font-medium" : "text-muted-foreground hover:border-ring/60 hover:text-foreground",
                 dragging === s.id && "opacity-50",
                 !busy && "cursor-grab"
@@ -174,10 +174,10 @@ export function ShotList(props: { projectId: string; shots: ShotListRow[]; joins
                   <img
                     src={file(s.chosen || s.key1!)}
                     alt={s.chosen ? "The chosen take" : ""}
-                    className={cn("h-8 w-14 shrink-0 rounded-sm border bg-black object-cover", s.chosen && "object-left")}
+                    className={cn("h-10 w-[4.5rem] shrink-0 rounded border bg-black object-cover", s.chosen && "object-left")}
                   />
                 ) : (
-                  <span aria-label="No key 1 yet" className="h-8 w-14 shrink-0 rounded-sm border border-dashed bg-muted/30" />
+                  <span aria-label="No key 1 yet" className="h-10 w-[4.5rem] shrink-0 rounded border border-dashed bg-muted/30" />
                 )}
                 <span className="flex min-w-0 flex-1 flex-col justify-center gap-0.5">
                   <span className="flex items-center gap-1">
@@ -192,7 +192,7 @@ export function ShotList(props: { projectId: string; shots: ShotListRow[]; joins
                       </span>
                     )}
                   </span>
-                  <span className={cn("truncate text-[11px] leading-snug", s.active ? "text-foreground font-medium" : "text-muted-foreground")}>
+                  <span className={cn("line-clamp-2 text-xs leading-snug", s.active ? "text-foreground font-medium" : "text-muted-foreground")}>
                     {s.line || s.name}
                   </span>
                 </span>

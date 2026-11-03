@@ -85,7 +85,7 @@ export function TakesRail(props: {
 
   const file = (f: string) => `/api/files/${props.projectId}/${f}`;
   return (
-    <div ref={rail} tabIndex={-1} aria-label="Takes rail" className="flex min-w-0 flex-col gap-2 rounded-lg border p-2 outline-none">
+    <div ref={rail} tabIndex={-1} aria-label="Takes rail" className="flex min-w-0 flex-col gap-3 rounded-lg border p-3 outline-none">
       <div className="flex items-center gap-1">
         <span className="min-w-0 flex-1 text-xs text-muted-foreground">Takes</span>
         {n > 0 && (
@@ -134,7 +134,7 @@ export function TakesRail(props: {
               ...(t.stageOff ? [["First frame", STAGE_OFF[t.stageOff]] as [string, string]] : []),
             ];
             return (
-              <dl aria-label={`What take ${two(i + 1)} was sent`} className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 text-xs">
+              <dl aria-label={`What take ${two(i + 1)} was sent`} className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-xs leading-snug">
                 {rows.map(([k, v]) => (
                   <div key={k} className="contents">
                     <dt className="text-muted-foreground">{k}</dt>
@@ -187,12 +187,12 @@ export function TakesRail(props: {
             </div>
           )}
           {picked === undefined && <p className="text-xs text-muted-foreground">Not done: choose a take for this shot.</p>}
-          <ol aria-label="Every take" className="flex flex-col gap-1">
+          <ol aria-label="Every take" className="flex flex-col gap-1.5">
             {takes.map((x, k) => (
               <li key={x.video}>
-                <button type="button" aria-current={k === i} onClick={() => setAt(k)} onDoubleClick={() => choose(k)} className="flex w-full min-w-0 items-center gap-2 rounded-md border border-transparent p-1 text-left text-xs text-muted-foreground hover:bg-muted aria-[current=true]:border-border aria-[current=true]:bg-muted">
+                <button type="button" aria-current={k === i} onClick={() => setAt(k)} onDoubleClick={() => choose(k)} className="flex w-full min-w-0 items-center gap-2.5 rounded-md border border-transparent px-1.5 py-1.5 text-left text-xs text-muted-foreground hover:bg-muted aria-[current=true]:border-border aria-[current=true]:bg-muted">
                   <span className="font-mono text-foreground">{two(k + 1)}</span>
-                  {x.strip ? <FadeImage src={file(x.strip)} alt="" className="h-6 w-16 shrink-0 rounded-sm border object-cover object-left" /> : <span className="h-6 w-16 shrink-0 rounded-sm border bg-black" />}
+                  {x.strip ? <FadeImage src={file(x.strip)} alt="" className="h-8 w-20 shrink-0 rounded-sm border object-cover object-left" /> : <span className="h-8 w-20 shrink-0 rounded-sm border bg-black" />}
                   <span className="min-w-0 flex-1 truncate">
                     {x.draft ? "draft · " : ""}
                     {guideLine(x)}
