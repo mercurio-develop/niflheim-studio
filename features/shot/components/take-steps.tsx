@@ -1,30 +1,138 @@
 "use client";
 
-import { Clapperboard, Gauge, Image as ImageIcon, LayoutGrid, Move3d } from "lucide-react";
+import { Clapperboard, Film, Gauge, Image as ImageIcon, LayoutGrid, Move3d, User } from "lucide-react";
+import Link from "next/link";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { FadeImage } from "@/components/fade-image";
 import { ImageCard } from "@/components/ui/image-card";
 import { LoadingDots } from "@/components/loading-dots";
+import type { Keyframes, ShotKind } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import type { TakeStep } from "../take-steps";
 
-const ICON: Record<string, typeof Gauge> = { key1: ImageIcon, clay: Move3d, take: Clapperboard, check: Gauge, sheet: LayoutGrid };
+const ICON: Record<string, typeof Gauge> = { key1: ImageIcon, clay: Move3d, take: Clapperboard, check: Gauge, sheet: LayoutGrid, end: ImageIcon };
 
 const STATE: Record<TakeStep["state"], { label: string; tone: string }> = {
   done: { label: "ready", tone: "text-primary" },
-  stale: { label: "out of date: Shoot makes it again", tone: "text-amber-300" },
+  stale: { label: "out of date", tone: "text-amber-300" },
   running: { label: "working", tone: "text-primary" },
-  todo: { label: "Shoot makes it", tone: "text-muted-foreground" },
+  todo: { label: "to make", tone: "text-muted-foreground" },
 };
 
-// How the next take is made, in the order the jobs run (features/shot/take-steps.ts): each step a
-// card with what goes in, so the user sees what Shoot will paint, record and shoot.
-export function TakeSteps(props: { projectId: string; steps: TakeStep[] }) {
+const KINDS: { id: ShotKind; title: string; line: string; icon: typeof Gauge }[] = [
+  { id: "character", title: "Character direction", line: "The sheet holds who they are; Key 1 sets where they stand. 5 s, no camera move.", icon: User },
+  { id: "camera", title: "Camera & motion", line: "Key 1 sets the look; the camera move you made in 3D drives the motion.", icon: Film },
+];
+
+// How the take is made, step by step, at the top of Film (features/shot/take-steps.ts for what
+// each step reads): first how (Character direction or Camera & motion), then each step with its
+// own button, each waiting for the one before. Camera: Key 1, then the camera move (the clay clip),
+// then the take. Character: the sheet (made on Person), Key 1 when the take starts from it, then
+// the take. Every step ends in Check, which picks the steadiest take.
+export function TakeSteps(props: {
+  projectId: string;
+  steps: TakeStep[];
+  kind: ShotKind;
+  onKind: (kind: ShotKind) => void;
+  fromKey: boolean;
+  endOnKey: boolean;
+  keyframes: Keyframes | null;
+  busy: boolean;
+  phase: string | null;
+  count: number;
+  onPaintKey: () => void;
+  onPaintEnd: () => void;
+  onRecordMove: () => void;
+  onShoot: () => void;
+}) {
   const file = (f: string) => `/api/files/${props.projectId}/${f}`;
+  const camera = props.kind === "camera";
+  const by = Object.fromEntries(props.steps.map((s) => [s.id, s])) as Record<string, TakeStep | undefined>;
+  const ready = (id: string) => by[id]?.state === "done";
+  const last = props.keyframes ? props.keyframes.raw.length - 1 : -1;
+  const endPainted = last > 0 && !!props.keyframes?.keys[last];
+  // The last key's card (End on the last key, a camera take), from the keys the strip shows.
+  const end: TakeStep | null =
+    camera && props.endOnKey && last > 0
+      ? { id: "end", title: "Last key", what: "The painted last key the take lands on", state: endPainted ? "done" : "todo", image: props.keyframes!.keys[last] ?? props.keyframes!.raw[last] }
+      : null;
+  const steps = props.steps.flatMap((s) => (s.id === "key1" && !camera && !props.fromKey ? [] : s.id === "clay" && end ? [s, end] : [s]));
+  const takeWaits = camera
+    ? !ready("key1") ? "Paint Key 1 first" : !ready("clay") ? "Record the camera move first" : end && !endPainted ? "Paint the last key first" : null
+    : !ready("sheet") ? "Make the sheet on Person first" : props.fromKey && !ready("key1") ? "Paint Key 1 first" : null;
+
+  const action = (s: TakeStep) => {
+    if (s.id === "key1")
+      return (
+        <Button size="sm" variant={ready("key1") ? "ghost" : "default"} disabled={props.busy} onClick={props.onPaintKey}>
+          <ImageIcon data-icon="inline-start" />
+          {s.state === "todo" ? "Paint key 1" : "Paint again"}
+        </Button>
+      );
+    if (s.id === "clay")
+      return (
+        <Button size="sm" variant={ready("clay") ? "ghost" : "default"} disabled={props.busy || !ready("key1")} title={ready("key1") ? undefined : "Paint Key 1 first"} onClick={props.onRecordMove}>
+          <Move3d data-icon="inline-start" />
+          {ready("clay") ? "Record again" : "Record the move"}
+        </Button>
+      );
+    if (s.id === "end")
+      return (
+        <Button size="sm" variant={endPainted ? "ghost" : "default"} disabled={props.busy || !ready("key1")} onClick={props.onPaintEnd}>
+          <ImageIcon data-icon="inline-start" />
+          {endPainted ? "Paint again" : "Paint last key"}
+        </Button>
+      );
+    if (s.id === "sheet")
+      return ready("sheet") ? null : (
+        <Link href={`/p/${props.projectId}/character#sheet`} className={buttonVariants({ size: "sm", variant: "default" })}>
+          <LayoutGrid data-icon="inline-start" />
+          Make it on Person
+        </Link>
+      );
+    if (s.id === "take")
+      return (
+        <Button size="sm" disabled={props.busy || !!takeWaits} title={takeWaits ?? undefined} onClick={props.onShoot}>
+          {s.state === "running" ? <LoadingDots /> : <Clapperboard data-icon="inline-start" />}
+          Shoot {props.count} take{props.count === 1 ? "" : "s"}
+        </Button>
+      );
+    return null;
+  };
+
   return (
-    <section aria-label="How a take is made" className="flex flex-col gap-2">
-      <h3 className="text-sm font-semibold">How the take is made</h3>
-      <ol className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        {props.steps.map((s, i) => (
+    <section aria-label="How do you want to make the take" className="flex flex-col gap-3 rounded-xl border bg-card/30 p-4">
+      <h2 className="text-lg font-semibold tracking-tight">How do you want to make the take?</h2>
+      <div role="radiogroup" aria-label="What guides the take" className="grid gap-2 sm:grid-cols-2">
+        {KINDS.map((k) => (
+          <button
+            key={k.id}
+            type="button"
+            role="radio"
+            aria-checked={props.kind === k.id}
+            disabled={props.busy}
+            onClick={() => props.kind !== k.id && props.onKind(k.id)}
+            className={cn(
+              "flex items-start gap-3 rounded-lg border p-3 text-left transition-colors disabled:opacity-60",
+              props.kind === k.id ? "border-primary bg-primary/10" : "hover:border-ring/60 hover:bg-card",
+            )}
+          >
+            <k.icon aria-hidden className={cn("mt-0.5 size-4 shrink-0", props.kind === k.id ? "text-primary" : "text-muted-foreground")} />
+            <span className="flex flex-col gap-0.5">
+              <span className="text-sm font-medium">{k.title}</span>
+              <span className="text-xs leading-snug text-muted-foreground">{k.line}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+      {props.phase && (
+        <p role="status" className="flex items-center gap-2 text-xs text-primary">
+          <LoadingDots />
+          {props.phase}
+        </p>
+      )}
+      <ol className={cn("grid grid-cols-2 gap-3", steps.length > 4 ? "md:grid-cols-5" : "md:grid-cols-4")}>
+        {steps.map((s, i) => (
           <ImageCard
             key={s.id}
             mediaClassName={cn(s.state === "todo" && "border-dashed bg-card/40", s.state === "stale" && "opacity-60")}
@@ -35,16 +143,18 @@ export function TakeSteps(props: { projectId: string; steps: TakeStep[] }) {
               </div>
             }
             title={s.title}
-            actions={
-              <span className={cn("flex items-center gap-1.5 pl-2 text-xs", STATE[s.state].tone)}>
+            meta={
+              <span className={cn("inline-flex items-center gap-1", STATE[s.state].tone)}>
                 {s.state === "running" && <LoadingDots />}
                 {s.state === "running" && s.detail ? s.detail : STATE[s.state].label}
               </span>
             }
+            actions={action(s)}
             footer={<span className="line-clamp-2 text-muted-foreground">{s.state !== "running" && s.detail ? `${s.what} · ${s.detail}` : s.what}</span>}
           />
         ))}
       </ol>
+      {takeWaits && <p className="text-xs text-muted-foreground">Next: {takeWaits.replace(/ first$/, "")}.</p>}
     </section>
   );
 }

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Box, Clapperboard, Dices, Download, Film, Link2, Lock, LockOpen, Play, Plus, Trash2, User, Video, X } from "lucide-react";
+import { Box, Clapperboard, Dices, Download, Link2, Lock, LockOpen, Play, Plus, Trash2, Video, X } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { FadeImage } from "@/components/fade-image";
@@ -10,6 +10,7 @@ import { LoadingDots } from "@/components/loading-dots";
 import { JobPoller } from "@/features/wizard/components/job-poller";
 import type { Job, Join, Keyframes, Shot, ShotKind, TakeSetup } from "@/lib/store";
 import { goodTake } from "@/lib/score";
+import { paintKeys } from "../actions/keyframes";
 import { addExpression, cancelShot, chainSegments, deleteTake, pickTake, oneShot as oneShotAction, removeExpression, saveBeats, saveLine, inShotNames, setInShot, setShotKind } from "../actions/shot";
 import { clayFrameMax, shootMissing } from "../state";
 import { shotCapturer, useCanCapture } from "./shot-keyframes";
@@ -163,6 +164,30 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
       }
   };
   const generate = (tries: number, seed?: number, draft = false) => run(() => shoot(tries, seed, draft));
+  // One step of How do you want to make the take: Key 1 (the keys drawn from the stage) or the camera
+  // move (the clay clip), drawn again in the browser even when current, painted or joined on the
+  // server, and nothing shot (keysOnly).
+  const makePart = (what: "keys" | "clay") =>
+    run(async () => {
+      const c = shotCapturer();
+      if (!c) throw new Error("Build the scene first: a stage, the character standing in it and a camera move.");
+      const form = new FormData();
+      try {
+        setPhase(what === "keys" ? "Drawing Key 1 from the stage" : "Drawing the camera move");
+        const blobs = await c.capture(what);
+        if (what === "clay" && blobs.some((b) => b.size >= clayFrameMax(blobs.length))) throw new Error("A camera guide frame came out too big to send; shorten the move.");
+        blobs.forEach((b, i) => form.set(what === "keys" ? `key${i}` : `f${i}`, new File([b], what === "keys" ? `key${i}.jpg` : `${i}.jpg`, { type: "image/jpeg" })));
+        setPhase("Sending");
+        await oneShotAction(props.projectId, form, { beats, tries: 1, expression: expression || undefined, fromKey: character && fromKey, toKey: !character && endOnKey, parts: edits, keysOnly: true });
+      } finally {
+        setPhase(null);
+      }
+    });
+  const paintEnd = () => run(() => paintKeys(props.projectId, [Math.max(1, (props.keyframes?.raw.length ?? 2) - 1)]));
+  const chooseKind = (k: ShotKind) => {
+    setGuideTab(k === "character" ? "character" : "camera");
+    run(() => setShotKind(props.projectId, k));
+  };
   // Recreate (its seed) and Try again (a new one): the shot is set back to what take i was made from, then shot.
   const again = (i: number, seed?: number) =>
     run(async () => {
@@ -533,6 +558,22 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
           </div>
         </div>
         <div className="flex min-w-0 flex-col gap-4">
+          <TakeSteps
+            projectId={props.projectId}
+            steps={props.steps}
+            kind={kind}
+            onKind={chooseKind}
+            fromKey={fromKey}
+            endOnKey={endOnKey}
+            keyframes={props.keyframes}
+            busy={busy || !!phase}
+            phase={phase}
+            count={count}
+            onPaintKey={() => makePart("keys")}
+            onPaintEnd={paintEnd}
+            onRecordMove={() => makePart("clay")}
+            onShoot={() => generate(count)}
+          />
           {centerMode === "play" ? (
             <div className="flex flex-col gap-4">
               {chosenTake ? (
@@ -560,46 +601,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
           )}
           {/* Narrow, the picture's bar clips Shoot's Missing line: said again under it. */}
           {missing && !busy && <p role="status" className="-mt-2 text-xs text-muted-foreground sm:hidden">{missing}</p>}
-          <TakeSteps projectId={props.projectId} steps={props.steps} />
-          {/* What guides the take, the one switch: the character's sheet (Ingredients IC-LoRA) or the camera move's clay clip (Layout-to-Render IC-LoRA). */}
           <div className="flex flex-col gap-3">
-            <div className="flex items-center gap-1 rounded-lg border bg-card/60 p-1 text-xs" role="tablist" aria-label="What guides the take">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={guideTab === "character"}
-                onClick={() => {
-                  setGuideTab("character");
-                  if (kind !== "character") run(() => setShotKind(props.projectId, "character"));
-                }}
-                className={cn(
-                  "flex items-center gap-2 rounded-md px-3 py-1.5 font-medium transition-colors",
-                  guideTab === "character" ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
-                )}
-              >
-                <User className="size-3.5" />
-                <span>Character Direction</span>
-                <span className="text-[10px] opacity-75">sheet · Ingredients</span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={guideTab === "camera"}
-                onClick={() => {
-                  setGuideTab("camera");
-                  if (kind !== "camera") run(() => setShotKind(props.projectId, "camera"));
-                }}
-                className={cn(
-                  "flex items-center gap-2 rounded-md px-3 py-1.5 font-medium transition-colors",
-                  guideTab === "camera" ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
-                )}
-              >
-                <Film className="size-3.5" />
-                <span>Camera & Motion</span>
-                <span className="text-[10px] opacity-75">clay move · Layout-to-Render</span>
-              </button>
-            </div>
-
             {guideTab === "character" ? (
               <div className="flex flex-col gap-4 rounded-lg border bg-card/30 p-4">
                 <div className="flex flex-wrap items-start justify-between gap-4 border-b pb-4">
