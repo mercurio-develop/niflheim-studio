@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { ArrowRight, Pencil, Plus, RefreshCw, X } from "lucide-react";
+import { ArrowRight, Plus, RefreshCw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ImageCard } from "@/components/ui/image-card";
 import { FadeImage } from "@/components/fade-image";
 import { ImageViewer } from "@/components/image-viewer";
 import { LoadingDots } from "@/components/loading-dots";
@@ -169,35 +170,43 @@ export function SheetSection(props: {
       <RecordLine projectId={props.projectId} cid={props.cid} again={`${job?.status}${props.sheet?.drawn}`} />
 
       {cells.length > 0 && (
-        <ul className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+        <ol className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {cells.map((c: SheetCell) => (
-            <li key={c.id} className="flex min-w-0 flex-col gap-1">
-              <div className="relative">
-                {c.image ? (
+            <ImageCard
+              key={c.id}
+              mediaClassName={cn(!c.image && "bg-card/40")}
+              media={
+                c.image ? (
                   <button type="button" aria-label={`Open ${c.label} full screen`} onClick={() => setViewing({ src: file(c.image!), label: c.label })} className="block w-full cursor-zoom-in">
-                    <FadeImage src={file(c.image)} alt={c.label} className="aspect-square w-full rounded border bg-muted object-contain" />
+                    <FadeImage src={file(c.image)} alt={c.label} className="aspect-square w-full bg-muted object-contain" />
                   </button>
                 ) : (
-                  <span className={cn("flex aspect-square w-full items-center justify-center rounded border bg-card/40", running && "nifl-loading")}>{running && <LoadingDots />}</span>
-                )}
-                <div className="absolute top-1 right-1 flex gap-1">
-                  <button type="button" aria-label={`Edit the prompt of ${c.label}`} disabled={busy} onClick={() => (setEditing(editing === c.id ? null : c.id), setPrompt(c.prompt))} className="rounded-md border bg-background/80 p-1 text-muted-foreground hover:text-foreground disabled:opacity-50">
-                    <Pencil className="size-3" />
-                  </button>
-                  <button type="button" aria-label={`Paint ${c.label} again`} disabled={busy || !c.image} onClick={() => run(() => rerollCell(props.projectId, c.id, null, props.cid))} className="rounded-md border bg-background/80 p-1 text-muted-foreground hover:text-foreground disabled:opacity-50">
-                    <RefreshCw className="size-3" />
-                  </button>
+                  <span className={cn("flex aspect-square w-full items-center justify-center text-xs text-muted-foreground", running && "nifl-loading")}>{running ? <LoadingDots /> : "Not painted yet"}</span>
+                )
+              }
+              title={c.label}
+              actions={
+                <>
+                  <Button variant="ghost" size="sm" disabled={busy || !c.image} onClick={() => run(() => rerollCell(props.projectId, c.id, null, props.cid))}>
+                    <RefreshCw data-icon="inline-start" />
+                    Again
+                  </Button>
                   {(c.kind === "expression" || c.kind === "item") && (
-                    <button type="button" aria-label={`Remove ${c.label}`} disabled={busy} onClick={() => run(() => removeCell(props.projectId, c.id, props.cid))} className="rounded-md border bg-background/80 p-1 text-muted-foreground hover:text-foreground disabled:opacity-50">
-                      <X className="size-3" />
-                    </button>
+                    <Button variant="ghost" size="sm" disabled={busy} onClick={() => run(() => removeCell(props.projectId, c.id, props.cid))}>
+                      <X data-icon="inline-start" />
+                      Remove
+                    </Button>
                   )}
-                </div>
-              </div>
-              <span className={cn("truncate text-xs", c.image ? "text-foreground" : "text-muted-foreground")}>{c.label}</span>
-            </li>
+                </>
+              }
+              footer={
+                <button type="button" aria-expanded={editing === c.id} disabled={busy} onClick={() => (setEditing(editing === c.id ? null : c.id), setPrompt(c.prompt))} className="text-muted-foreground hover:text-foreground disabled:opacity-50">
+                  {editing === c.id ? "Hide prompt" : "Prompt"}
+                </button>
+              }
+            />
           ))}
-        </ul>
+        </ol>
       )}
 
       {editing && (

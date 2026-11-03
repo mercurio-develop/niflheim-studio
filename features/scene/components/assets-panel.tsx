@@ -3,6 +3,8 @@
 import { useRef, useState, useTransition } from "react";
 import { Brush, MapPin, Plus, RefreshCw, Square, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ImageCard } from "@/components/ui/image-card";
+import { cn } from "@/lib/utils";
 import { FadeImage } from "@/components/fade-image";
 import { LoadingDots } from "@/components/loading-dots";
 import { StatusDot } from "@/components/ui/status-dot";
@@ -150,7 +152,7 @@ export function AssetsPanel(props: {
       {groups.map((g) => (
         <section key={g.id} aria-label={g.label} className="flex flex-col gap-2">
           <h3 className="text-xs font-medium text-muted-foreground">{g.label}</h3>
-          <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <ol className="grid grid-cols-2 gap-3 xl:grid-cols-3">
           {g.assets.map((a) => {
             const job = props.jobs[`scene-asset:${a.id}`];
             const running = job?.status === "running";
@@ -160,66 +162,70 @@ export function AssetsPanel(props: {
             const held = !!a.hold && !running;
             const status = running ? "Making the 3D" : held ? "Picture ready" : failed ? "Failed" : !ready ? "Stopped" : a.at ? "On the stage" : "3D ready";
             return (
-              <li key={a.id} className={`flex flex-col gap-2 rounded-lg border bg-card/40 p-2 text-sm ${props.picked === a.id ? "ring-2 ring-primary" : ""}`}>
-                <div className="aspect-square w-full overflow-hidden rounded-md border bg-card/40">
-                  {thumb ? <FadeImage src={file(thumb)} alt={a.name} className="size-full object-contain" /> : <span className="grid size-full place-items-center text-xs text-muted-foreground">No picture yet</span>}
-                </div>
-                <div className="flex items-center justify-between gap-2">
+              <ImageCard
+                key={a.id}
+                mediaClassName={cn("bg-card/40", props.picked === a.id && "ring-2 ring-primary")}
+                media={<div className="aspect-square w-full">{thumb ? <FadeImage src={file(thumb)} alt={a.name} className="size-full object-contain" /> : <span className="grid size-full place-items-center text-xs text-muted-foreground">No picture yet</span>}</div>}
+                title={
                   <button type="button" aria-pressed={props.picked === a.id} disabled={!a.at} className={`${chip(props.picked === a.id)} min-w-0 truncate`} onClick={() => props.onPick(props.picked === a.id ? null : a.id)}>
                     {a.name}
                   </button>
-                  <StatusDot on={ready && !failed} pending={running} label={status} />
-                </div>
-                <p className="min-h-4 truncate text-xs text-muted-foreground">
-                  {running ? (
-                    <span className="inline-flex items-center gap-1.5">
-                      <LoadingDots />
-                      {job.detail}
-                    </span>
-                  ) : held && a.image ? (
-                    "Edit the picture, then make the 3D"
-                  ) : failed ? (
-                    <span className="text-destructive">{job.error}</span>
-                  ) : ready && a.at ? (
-                    `${a.height.toFixed(2)} m tall`
-                  ) : ready ? (
-                    "Put it on the stage"
-                  ) : (
-                    "Stopped before it was finished"
-                  )}
-                </p>
-                <div className="flex items-center gap-1">
-                  {ready && (
-                    <Button variant={props.placing === a.id ? "default" : "ghost"} size="sm" onClick={() => props.onPlace(props.placing === a.id ? null : a.id)}>
-                      <MapPin data-icon="inline-start" />
-                      {a.at ? "Move" : "Place"}
+                }
+                meta={<StatusDot on={ready && !failed} pending={running} label={status} />}
+                actions={
+                  <>
+                    {ready && (
+                      <Button variant={props.placing === a.id ? "default" : "ghost"} size="sm" onClick={() => props.onPlace(props.placing === a.id ? null : a.id)}>
+                        <MapPin data-icon="inline-start" />
+                        {a.at ? "Move" : "Place"}
+                      </Button>
+                    )}
+                    {running && (
+                      <Button variant="ghost" size="icon" aria-label={`Stop making the ${a.name}`} onClick={() => run(() => cancelAsset(props.projectId, a.id))}>
+                        <Square />
+                      </Button>
+                    )}
+                    {!running && !ready && a.image && a.kind !== "character" && (
+                      <Button variant={editing === a.id ? "default" : "ghost"} size="sm" aria-label={`Edit the picture of the ${a.name}`} onClick={() => setEditing(editing === a.id ? null : a.id)}>
+                        <Brush data-icon="inline-start" />
+                        Edit
+                      </Button>
+                    )}
+                    {!running && !ready && !held && (
+                      <Button variant="ghost" size="sm" aria-label={`Make the ${a.name} again`} onClick={() => run(() => remakeAsset(props.projectId, a.id))}>
+                        <RefreshCw data-icon="inline-start" />
+                        Retry
+                      </Button>
+                    )}
+                    <Button variant="ghost" size="icon" className="ml-auto" aria-label={`Remove the ${a.name}`} disabled={running} onClick={() => run(() => deleteAsset(props.projectId, a.id))}>
+                      <Trash2 />
                     </Button>
-                  )}
-                  {running && (
-                    <Button variant="ghost" size="icon" aria-label={`Stop making the ${a.name}`} onClick={() => run(() => cancelAsset(props.projectId, a.id))}>
-                      <Square />
-                    </Button>
-                  )}
-                  {!running && !ready && a.image && a.kind !== "character" && (
-                    <Button variant={editing === a.id ? "default" : "ghost"} size="sm" aria-label={`Edit the picture of the ${a.name}`} onClick={() => setEditing(editing === a.id ? null : a.id)}>
-                      <Brush data-icon="inline-start" />
-                      Edit
-                    </Button>
-                  )}
-                  {!running && !ready && !held && (
-                    <Button variant="ghost" size="sm" aria-label={`Make the ${a.name} again`} onClick={() => run(() => remakeAsset(props.projectId, a.id))}>
-                      <RefreshCw data-icon="inline-start" />
-                      Retry
-                    </Button>
-                  )}
-                  <Button variant="ghost" size="icon" className="ml-auto" aria-label={`Remove the ${a.name}`} disabled={running} onClick={() => run(() => deleteAsset(props.projectId, a.id))}>
-                    <Trash2 />
-                  </Button>
-                </div>
-              </li>
+                  </>
+                }
+                footer={
+                  <p className="truncate text-muted-foreground">
+                    {running ? (
+                      <span className="inline-flex items-center gap-1.5">
+                        <LoadingDots />
+                        {job.detail}
+                      </span>
+                    ) : held && a.image ? (
+                      "Edit the picture, then make the 3D"
+                    ) : failed ? (
+                      <span className="text-destructive">{job.error}</span>
+                    ) : ready && a.at ? (
+                      `${a.height.toFixed(2)} m tall`
+                    ) : ready ? (
+                      "Put it on the stage"
+                    ) : (
+                      "Stopped before it was finished"
+                    )}
+                  </p>
+                }
+              />
             );
           })}
-          </ul>
+          </ol>
         </section>
       ))}
 
