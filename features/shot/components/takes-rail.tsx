@@ -10,7 +10,7 @@ import { goodTake } from "@/lib/score";
 import { Compare } from "./compare";
 
 // What guided a take, as saved (actions/shot.ts), or read from an older take's layout and kind.
-export const GUIDES: Record<TakeGuide, string> = { sheet: "sheet only", "sheet+key1": "sheet + key 1", layout: "clay clip", keys: "keys" };
+export const GUIDES: Record<TakeGuide, string> = { sheet: "sheet only", "sheet+key1": "sheet + key 1", layout: "clay clip", "layout+end": "clay clip + last key", keys: "keys" };
 export const guideOf = (t: Take): TakeGuide => t.guide ?? (t.layout ? "layout" : t.kind === "character" ? "sheet" : "keys");
 const guideLine = (t: Take) => (/^[A-Z]_[A-Z]( |$)/.test(t.keys) ? `chained ${t.keys.split(" ").join(" + ")}` : GUIDES[guideOf(t)]);
 const scoreLine = (t: Take) => (t.score ? (goodTake(t.score, t.frames) ? "steady" : `pops in ${t.score.popins}/${t.frames} frames`) : null);

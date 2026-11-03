@@ -96,6 +96,8 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
   }, [props.suggested]);
   const [expression, setExpression] = useState(props.shot?.expression ?? "");
   const [fromKey, setFromKey] = useState(true);
+  // A camera take with the clay clip can also end on the painted last key (decision 0017).
+  const [endOnKey, setEndOnKey] = useState(false);
   const [edits, setEdits] = useState<PromptParts>({}); // What the model is told, edited for the next take only
   const own = props.shot?.sheet;
   const [pick, setPick] = useState<{ expression?: string; pose?: string; props: string[] }>({ expression: own?.expression, pose: own?.pose, props: own?.props ?? [] });
@@ -154,7 +156,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
           frames.forEach((b, i) => form.set(`f${i}`, new File([b], `${i}.jpg`, { type: "image/jpeg" })));
         }
         setPhase("Sending");
-        await oneShotAction(props.projectId, form, { beats: use?.beats ?? beats, tries, expression: use ? use.expression : expression || undefined, fromKey: character && fromKey, seed, parts: edits, keysOnly: !draft && keysFirst && needsKeys && !props.ready, draft });
+        await oneShotAction(props.projectId, form, { beats: use?.beats ?? beats, tries, expression: use ? use.expression : expression || undefined, fromKey: character && fromKey, toKey: !character && endOnKey, seed, parts: edits, keysOnly: !draft && keysFirst && needsKeys && !props.ready, draft });
         setEdits({});
       } finally {
         setPhase(null);
@@ -716,6 +718,15 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
               </div>
             ) : (
               <div id="keyframes" className="flex scroll-mt-6 flex-col gap-2">
+                {!character && (
+                  <label className="flex items-start gap-2 rounded-md border bg-card/40 px-3 py-2 text-xs" title="The clay clip moves the camera; the painted last key also guides the take's last frame">
+                    <input type="checkbox" checked={endOnKey} disabled={busy} onChange={(e) => setEndOnKey(e.target.checked)} className="mt-0.5 accent-primary" />
+                    <span className="flex flex-col gap-0.5">
+                      <span className="font-medium text-foreground">End on the last key</span>
+                      <span className="text-muted-foreground">The take starts on Key 1, follows the camera move, and lands on the painted last key (both keys are painted). Off: only Key 1 and the move.</span>
+                    </span>
+                  </label>
+                )}
                 {character && !fromKey && (
                   <div className="rounded-md border border-amber-500/30 bg-amber-500/10 p-2.5 text-xs text-amber-200">
                     <p className="font-medium">Character Guidance is Active</p>

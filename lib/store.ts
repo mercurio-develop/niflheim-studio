@@ -152,7 +152,7 @@ export type Take = { video: string; action: string; seed: number; frames: number
 // with Key 1) or every key; older takes have none and read it from kind and layout. stageOff: why a
 // Character take left Key 1 out though the shot has a stage (a moving shot, keys missing or out of
 // date, or Start from the first frame unticked).
-export type TakeGuide = "sheet" | "sheet+key1" | "layout" | "keys";
+export type TakeGuide = "sheet" | "sheet+key1" | "layout" | "layout+end" | "keys";
 export type StageOff = "moving" | "keys" | "off";
 // What a take was made from, as you set it (shown as what changed since the take before).
 export type TakeSetup = { in: string[]; subject?: string; expression?: string; beats: { start: string; then?: string; end?: string }; kind: ShotKind; move: string; seconds: number };

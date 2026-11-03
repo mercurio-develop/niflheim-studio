@@ -55,7 +55,8 @@ export function keysProblem(p: Project, need: number[] = [0]): string | null {
 // The keys a take reads, so only those are painted (decision 0016): a camera take with today's clay
 // clip (Layout-to-Render) and a character take from Key 1 read Key 1 alone, a character take to the
 // last key (toKey) reads both ends, a sheet-only take none, and a camera take without the clip every
-// key. clay: a clay clip is being joined for this shoot (One Shoot), so it counts as today's.
+// key. clay: a clay clip is being joined for this shoot (One Shoot), so it counts as today's. A camera
+// take with the clip that ends on the last key (toKey, decision 0017) reads both ends.
 // n: how many keys are being captured (One Shoot, before they are saved); else the saved ones.
 export function keysNeeded(p: Project, o: { fromKey: boolean; toKey?: boolean; clay?: boolean; n?: number }): number[] {
   const k = p.keyframes;
@@ -63,7 +64,7 @@ export function keysNeeded(p: Project, o: { fromKey: boolean; toKey?: boolean; c
   if ((p.shot?.kind ?? suggestedKind(p)) === "character") return !o.fromKey ? [] : o.toKey && n > 1 ? [0, n - 1] : [0];
   const length = k?.full !== undefined ? k.frames.at(-1)! + 1 : p.camera ? frameCount(p.camera.seconds) : 0;
   const clip = o.clay || (!!p.layout && p.layout.frames >= length && p.layout.key === sceneKey(p));
-  return clip ? [0] : Array.from({ length: n }, (_, i) => i);
+  return clip ? (o.toKey && n > 1 ? [0, n - 1] : [0]) : Array.from({ length: n }, (_, i) => i);
 }
 
 // The kind a shot is suggested to be (decision 0014, 11_simple one-guide; 14_polishing guide-from-size):

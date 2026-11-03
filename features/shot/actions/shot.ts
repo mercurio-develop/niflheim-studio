@@ -13,7 +13,7 @@ import { cancelJob, startJob } from "@/lib/jobs";
 import { takeProblem } from "@/lib/job-sheet";
 import { allShots, getProject, projectDir, updateProject, type Project, type Take, type TakeScore, type TakeSetup, type TakeGuide, type StageOff } from "@/lib/store";
 import { shotPlace } from "@/features/scene/prompt";
-import { DEFAULT_NEGATIVE, draftFrame, draftLength, END_NEW_POSE_STRENGTH, END_STRENGTH, halveGraph, middleImageNode, shapeShot } from "../graph";
+import { addKeyGuides, DEFAULT_NEGATIVE, draftFrame, draftLength, END_NEW_POSE_STRENGTH, END_STRENGTH, halveGraph, keyImageNode, middleImageNode, shapeShot } from "../graph";
 import { asShot, beatsStale, keysNeeded, keysProblem, subjectOf, suggestedKind } from "../state";
 import { addHandleImages, addIngredients, castNames, chainPairs, HANDLE_NODE, resolveHandles, firstAndLastKeys, firstKeyOnly, figureNouns, namedCaptions, sheetOnly, SHEET_FRAMES, SHEET_NODE, sheetPrompt, shortName, slug, whoOf, withSheet, joinParts, videoOf, type PromptParts } from "../ingredients";
 import { expressionCell, faceFixable, matchFace } from "../face";
@@ -466,6 +466,7 @@ async function shot(id: string, input: ReturnType<typeof Input.parse>, wait: boo
   // guides every frame and only the first key is painted (the take follows the move and the
   // blocking; 05_submit proof: camera travel 33 px and no pop-ins against 1.2 px and 41 keys-only).
   const clip = !sheet && p.layout && p.layout.frames >= length && p.layout.key === sceneKey(p) ? p.layout : null;
+  const endKey = !!clip && !!input.toKey && keys.length > 1 && !!keys.at(-1);
   const full = sheet ? SHEET_FRAMES : length;
   // A draft (input.draft) is half the size and about half the frames: the same move, seed and prompt.
   const frames = input.draft ? draftLength(full) : full;
@@ -503,11 +504,17 @@ async function shot(id: string, input: ReturnType<typeof Input.parse>, wait: boo
             if (!fromKey) sheetOnly(g);
           }
           if (input.draft) halveGraph(g);
+          // End on the last key (decision 0017): the painted last key guides the take's last frame on top of
+          // the clay clip, at full strength: at 0.7 the clip won and the last frame missed the key.
+          if (endKey) {
+            addKeyGuides(g, [frames - 1], frames);
+            g[String(Number(keyImageNode(0)) + 3)].inputs.strength = 1;
+          }
         },
         set: [["20", "text", prompt], ["21", "text", negative], ["40", "noise_seed", seed]],
         videos: clipFile ? [["401", clipFile]] : undefined,
         images: [...refs.map((r, i) => [HANDLE_NODE(i), abs(id, r.file)] as [string, string]), ...(clip
-          ? [["1", abs(id, keys[0])] as [string, string]]
+          ? [["1", abs(id, keys[0])] as [string, string], ...(endKey ? [[keyImageNode(0), abs(id, keys.at(-1)!)] as [string, string]] : [])]
           : sheet
           ? sheetImages(sheet.file)
           : ([["1", abs(id, keys[0])], ["2", abs(id, keys.at(-1)!)], ...keys.slice(1, -1).map((f, i) => [middleImageNode(i), abs(id, f)])] as [string, string][]))],
@@ -521,7 +528,7 @@ async function shot(id: string, input: ReturnType<typeof Input.parse>, wait: boo
       if (!(await ctx.alive())) return;
       await ctx.progress(tries > 1 ? `Checking take ${n}` : "Checking the take");
       const [score, strip] = await Promise.all([scoreTake(video), stripOf(video, frames)]);
-      const guide: TakeGuide = clip ? "layout" : sheet ? (fromKey ? "sheet+key1" : "sheet") : "keys";
+      const guide: TakeGuide = clip ? (endKey ? "layout+end" : "layout") : sheet ? (fromKey ? "sheet+key1" : "sheet") : "keys";
       const stageOff: StageOff | undefined = guide !== "sheet" ? undefined : keysProblem(p) ? "keys" : suggestedKind(p) === "camera" ? "moving" : "off";
       await updateProject(id, (q) => {
         const take = { video: path.relative(projectDir(id), video), action, seed, frames, keys: k?.at ?? "", seconds: Math.round((frames - 1) / 24), at: new Date().toISOString(), score, prompt, kind, layout: !!clip, strip: strip && path.relative(projectDir(id), strip), setup, ...(input.draft && { draft: true }), guide, ...(stageOff && { stageOff }) };
