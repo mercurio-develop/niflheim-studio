@@ -44,11 +44,10 @@ export async function saveClay(id: string, form: FormData) {
   revalidatePath(`/p/${id}/shot`);
 }
 
-// The layout pair: one sentence shot twice with one seed. The guided take has the keyframes at
-// 0, 32, 64 and 96 and the clay clip; the words-only take has no guide at all, the move only in
+// The layout pair: one sentence shot twice with one seed. The guided take has the keyframes (from
+// frame 0 to 96) and the clay clip; the words-only take has no guide at all, the move only in
 // the prompt. Both are kept in shot/pairs/<id>/ with pair.json, the basis a later change to the
 // stage is judged against. It runs as a job, never inside the request.
-const PAIR_FRAMES = [0, 32, 64, 96];
 const PairInput = z.object({ beats: z.object({ start: z.string().trim().min(3).max(300), then: z.string().trim().max(300).optional(), end: z.string().trim().max(300).optional() }), seed: z.number().int().min(0).max(2 ** 31).optional() });
 
 export async function shotPair(id: string, raw: unknown) {
@@ -60,10 +59,10 @@ export async function shotPair(id: string, raw: unknown) {
     const q = await getProject(id);
     const k = q?.keyframes;
     const clip = q?.layout;
-    if (!q || !k || k.frames.join() !== PAIR_FRAMES.join()) throw new Error("The pair needs keyframes at 0, 32, 64 and 96: paint them first.");
+    if (!q || !k || k.frames[0] !== 0 || k.frames.at(-1) !== 96) throw new Error("The pair needs keyframes from frame 0 to 96: paint them first.");
     const late = keysProblem(q);
     if (late) throw new Error(late);
-    const length = PAIR_FRAMES.at(-1)! + 1;
+    const length = k.frames.at(-1)! + 1;
     if (!clip || clip.key !== sceneKey(q) || clip.frames !== length) throw new Error("The clay clip is not today's stage at 97 frames: shoot it again first.");
     // Loaded here: shot.ts imports this file.
     const { videoLine } = await import("./shot");
@@ -76,7 +75,7 @@ export async function shotPair(id: string, raw: unknown) {
     const [guided] = await runWorkflow({
       ...common,
       workflow: "03_shot_layout.api.json",
-      edit: (g) => addKeyGuides(g, PAIR_FRAMES, length),
+      edit: (g) => addKeyGuides(g, k.frames, length),
       videos: [["401", abs(clip.clip)]],
       images: [["1", abs(keys[0])], ...keys.map((f, i) => [keyImageNode(i), abs(f)] as [string, string])],
       outDir: path.join(dir, "guided"),
@@ -85,7 +84,7 @@ export async function shotPair(id: string, raw: unknown) {
     await ctx.progress("Pair 2 of 2: the move in words, no guides");
     const [words] = await runWorkflow({ ...common, workflow: "03_shot.api.json", edit: (g) => wordsOnly(g, length), outDir: path.join(dir, "words") });
     if (!words || !(await ctx.alive())) return;
-    const meta = { sentence: prompt, beats, seed, frames: length, guideFrames: PAIR_FRAMES, move: q.camera!.move, stageKey: clip.key, clay: clip.clip, keys, guided: rel(id, guided), words: rel(id, words), at: new Date().toISOString() };
+    const meta = { sentence: prompt, beats, seed, frames: length, guideFrames: k.frames, move: q.camera!.move, stageKey: clip.key, clay: clip.clip, keys, guided: rel(id, guided), words: rel(id, words), at: new Date().toISOString() };
     await writeFile(path.join(dir, "pair.json"), JSON.stringify(meta, null, 2));
   }, "Shooting the pair");
   revalidatePath(`/p/${id}/shot`);

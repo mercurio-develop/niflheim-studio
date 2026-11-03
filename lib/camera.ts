@@ -442,9 +442,11 @@ function momentPoses(who: Subject, m: CameraMove, n: number): Pose[] {
   return out;
 }
 
-// The frames the shot is guided at: with moments, the moments' frames; otherwise every 32nd frame
-// of the move and its last (97 frames: 0, 32, 64, 96), as LTX-2.5 kept a move continuous with
-// guides that close (04_shot proof 2).
+// The frames the shot is guided at: with moments, the moments' frames; otherwise the first and the
+// last frame of the move (97 frames: 0 and 96). Two keys are simple references for where the shot
+// starts and ends and LTX-2.5 makes the motion between; four keys (every 32nd frame, 04_shot proof
+// 2) took about ten minutes to paint on Cloud and popped in the middle. A key is added between
+// two keys on the key strip where the move needs one.
 export function keyFrames(m: CameraMove): number[] {
   const n = frameCount(m.seconds);
   const ms = momentsOf(m);
@@ -454,16 +456,14 @@ export function keyFrames(m: CameraMove): number[] {
     if (frames.at(-1) !== n - 1) frames.push(n - 1);
     return frames;
   }
-  const out: number[] = [];
-  for (let f = 0; f < n; f += 32) out.push(f);
-  if (out.at(-1) !== n - 1) out.push(n - 1);
-  return out;
+  return n > 1 ? [0, n - 1] : [0];
 }
 
 // The beat each key shows (null: as staged). Key 1 always shows the stage as staged. By default the
 // beats with words in them are spread in order over the keys after the first (four keys: start,
-// then, end); set (Keyframes.beatAt), the user's own key-to-beat map, overrides it, and a key
-// mapped to a beat that is now empty shows none.
+// then, end), the last key always on the last beat (two keys: start as staged, the end); set
+// (Keyframes.beatAt), the user's own key-to-beat map, overrides it, and a key mapped to a beat
+// that is now empty shows none.
 export type BeatName = "start" | "then" | "end";
 export const BEAT_NAMES: BeatName[] = ["start", "then", "end"];
 export function keyBeats(n: number, beats?: Partial<Record<BeatName, string>>, set?: (BeatName | null)[]): (BeatName | null)[] {
@@ -471,6 +471,7 @@ export function keyBeats(n: number, beats?: Partial<Record<BeatName, string>>, s
   return Array.from({ length: n }, (_, i) => {
     if (i === 0 || !have.length) return null;
     if (set && i < set.length) return set[i] && have.includes(set[i]!) ? set[i] : null;
+    if (i === n - 1) return have.at(-1)!;
     return have[Math.min(have.length - 1, Math.floor(((i - 1) * have.length) / Math.max(1, n - 1)))];
   });
 }
