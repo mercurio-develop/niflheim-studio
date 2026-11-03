@@ -1,4 +1,4 @@
-import { allShots, type Project } from "@/lib/store";
+import { allShots, reelTake, type Project } from "@/lib/store";
 
 // The reel's order: the saved order of shots that still exist, then any shot added since.
 export function reelOrder(p: Project): string[] {
@@ -15,12 +15,13 @@ export function previousInReel(p: Project) {
   return allShots(p).find((s) => s.id === order[at - 1]) ?? null;
 }
 
-// The reel's clips: each listed shot's picked take, in the reel's order (shots with no pick are left out).
+// The reel's clips: each listed shot's picked take, in the reel's order (shots with no pick, or a
+// draft picked, are left out).
 export function reelClips(p: Project) {
   const shots = allShots(p);
-  const order = reelOrder(p);
-  return order
-    .map((sid) => shots.find((s) => s.id === sid))
-    .filter((s): s is NonNullable<typeof s> => !!s && s.shot?.picked !== undefined && !!s.shot.takes[s.shot.picked])
-    .map((s) => ({ shot: s.id, name: s.name, video: s.shot!.takes[s.shot!.picked!].video }));
+  return reelOrder(p).flatMap((sid) => {
+    const s = shots.find((x) => x.id === sid);
+    const t = reelTake(s?.shot);
+    return s && t ? [{ shot: s.id, name: s.name, video: t.video }] : [];
+  });
 }
