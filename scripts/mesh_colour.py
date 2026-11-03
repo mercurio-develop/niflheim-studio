@@ -3,7 +3,9 @@ side and back views (the right is the side mirrored) are projected onto the mesh
 depth-tested, and blended by how squarely each vertex faces each view. Vertices no view sees (under
 the arms, the soles) take their neighbours' colour. Hunyuan's model faces +z; which side the side
 view was painted from is found by matching its silhouette, which is not mirror-symmetric (nose,
-toes).
+toes). A view with an alpha channel (the cut-*.png cutouts meshFromViews keeps) gives its figure
+from the alpha, eroded a little so the cutout's soft edge, still half background, colours nothing;
+a view without one falls back to whatever differs from its border's median colour.
 
 The three-quarter view, when given, fills the diagonals the straight views miss (inside the arms,
 coat folds); it and its mirror go on whichever diagonal matches its silhouette.
@@ -22,15 +24,34 @@ UP = np.array([0.0, 1.0, 0.0])
 
 
 def load(path):
-    return np.asarray(Image.open(path).convert("RGB")).astype(np.float32) / 255
+    """RGB and, when the image has one, its alpha (else None), as floats in 0..1."""
+    im = Image.open(path)
+    alpha = np.asarray(im.getchannel("A")).astype(np.float32) / 255 if "A" in im.getbands() else None
+    return np.asarray(im.convert("RGB")).astype(np.float32) / 255, alpha
 
 
-def figure(im):
-    """A view with its foreground mask (anything off the plain background) and the figure's box."""
+def mirror(view):
+    im, alpha = view
+    return im[:, ::-1].copy(), None if alpha is None else alpha[:, ::-1].copy()
+
+
+def figure(view, erode=3):
+    """A view with its foreground mask and the figure's box. The mask is the alpha when there is
+    one (eroded `erode` pixels), else anything off the plain background."""
+    im, alpha = view
+    if alpha is not None:
+        fg = alpha > 0.5
+        for _ in range(erode):
+            fg = fg & np.roll(fg, 1, 0) & np.roll(fg, -1, 0) & np.roll(fg, 1, 1) & np.roll(fg, -1, 1)
+        return im, fg, box(alpha > 0.5)
     border = np.concatenate([im[0], im[-1], im[:, 0], im[:, -1]])
     fg = np.abs(im - np.median(border, axis=0)).max(axis=2) > 0.06
+    return im, fg, box(fg)
+
+
+def box(fg):
     ys, xs = np.nonzero(fg)
-    return im, fg, (xs.min(), ys.min(), xs.max(), ys.max())
+    return xs.min(), ys.min(), xs.max(), ys.max()
 
 
 def cameras(ss, tq=0):
@@ -147,13 +168,13 @@ def main():
     v, n = mesh.vertices, mesh.vertex_normals
     side_im = load(side)
     views = {"front": figure(load(front)), "back": figure(load(back)),
-             "side": figure(side_im), "right": figure(side_im[:, ::-1].copy())}
+             "side": figure(side_im), "right": figure(mirror(side_im))}
     fit = {t: overlap(v, views["side"], cameras(t)["side"]) for t in (1, -1)}
     ss = max(fit, key=fit.get)
     tq = 0
     if quarter:
         q = load(quarter)
-        views["threequarter"], views["threequarter-mirror"] = figure(q), figure(q[:, ::-1].copy())
+        views["threequarter"], views["threequarter-mirror"] = figure(q), figure(mirror(q))
         tq = max((1, -1), key=lambda t: overlap(v, views["threequarter"], cameras(ss, t)["threequarter"]))
     per = {k: sample(v, n, views[k], cam) for k, cam in cameras(ss, tq).items()}
     acc = sum(col * wt[:, None] for col, wt in per.values())

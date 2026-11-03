@@ -1,6 +1,6 @@
 import path from "node:path";
 import { homedir } from "node:os";
-import { mkdir, rename, rm } from "node:fs/promises";
+import { access, mkdir, rename, rm } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { runWorkflow } from "@/lib/comfy";
@@ -69,11 +69,18 @@ export async function paintViews(id: string, name: string, image: string, whole:
 export type ColourViews = Partial<Record<MeshColourView, string>> & { front: string; side: string; back: string };
 
 // Vertex colours from the views (about 5 s), written next to the shape under a new name each time,
-// so a browser never shows a cached older one.
+// so a browser never shows a cached older one. Where meshFromViews left a view's cutout next to the
+// shape (cut-<view>.png: the painted view with BiRefNet's alpha), that is used instead, so the figure
+// comes from the alpha and no background lands on the mesh's edges.
 export async function colourMesh(id: string, glb: string, views: ColourViews) {
-  const out = path.join(path.dirname(abs(id, glb)), `coloured-${Date.now().toString(36)}.glb`);
+  const dir = path.dirname(abs(id, glb));
+  const out = path.join(dir, `coloured-${Date.now().toString(36)}.glb`);
+  const view = async (v: "front" | "side" | "back") => {
+    const cut = path.join(dir, `cut-${v}.png`);
+    return access(cut).then(() => cut, () => abs(id, views[v]));
+  };
   const quarter = views.threequarter ? abs(id, views.threequarter) : "-";
-  await run(PYTHON, ["-I", COLOUR, abs(id, glb), out, abs(id, views.front), abs(id, views.side), abs(id, views.back), quarter], { maxBuffer: 1 << 20 });
+  await run(PYTHON, ["-I", COLOUR, abs(id, glb), out, await view("front"), await view("side"), await view("back"), quarter], { maxBuffer: 1 << 20 });
   return rel(id, out);
 }
 
