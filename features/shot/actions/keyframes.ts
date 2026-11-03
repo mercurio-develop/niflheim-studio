@@ -4,7 +4,7 @@ import path from "node:path";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { BEAT_NAMES, focusPhrase, keyBeats, keyFrames, placeAt, type BeatName } from "@/lib/camera";
+import { BEAT_NAMES, focusPhrase, keyBeats, keyFrames, momentsOf, placeAt, type BeatName } from "@/lib/camera";
 import { runWorkflow } from "@/lib/comfy";
 import { startJob } from "@/lib/jobs";
 import { mainInShot, sceneKey, shotAssets } from "@/lib/progress";
@@ -78,6 +78,48 @@ const named = (on: On[]) => (on.length ? `On this shot: ${and(on.map((o) => (o.p
 export async function keyLine(id: string) {
   const p = await load(id);
   return named(whoIsOn(p, p.keyframes?.frames[0] ?? 0));
+}
+
+// Each character's finished poses (all four views cut out) with the one key 1 wears, for the Who
+// chips' pose thumbs: "main" the main character, else the cast asset's id.
+const finished = (list?: CharacterPose[]) => (list ?? []).filter((x) => (["front", "threequarter", "side", "back"] as const).every((v) => x.cutouts[v]));
+const posesOf = (p: Project, who: string) => (who === "main" ? p.poses : p.cast?.find((c) => c.id === p.sceneAssets?.find((a) => a.id === who && a.kind === "character")?.cid)?.poses);
+export async function keyPoses(id: string) {
+  const p = await load(id);
+  const who = ["main", ...shotAssets(p).filter((a) => a.kind === "character" && a.at).map((a) => a.id)];
+  return Object.fromEntries(
+    who.map((w) => [
+      w,
+      {
+        current: (p.camera && placeAt(p.camera, w, { at: [0, 0, 0], turn: 0 }, 0).pose) || "",
+        poses: finished(posesOf(p, w)).map((x) => ({ id: x.id, label: x.label, src: x.views.front ?? x.cutouts.front })),
+      },
+    ]),
+  ) as Record<string, { current: string; poses: { id: string; label: string; src?: string }[] }>;
+}
+
+// The pose key 1 paints someone in (empty: as designed). A pick, nothing rendered: the paint line
+// names it and the next paint draws it. Without moments the main character's is the shot's pose;
+// anyone else's (or anyone's with moments) is a mark on the first moment, a frame-0 one added when
+// the first is later; the moments come back to the picture (shot-camera.tsx takes them on).
+export async function setKeyPose(id: string, rawWho: unknown, rawPose: unknown) {
+  const who = z.string().regex(/^(main|[a-z0-9]{1,24})$/).parse(rawWho);
+  const pose = z.string().regex(/^[a-z0-9]{0,16}$/).parse(rawPose);
+  await updateProject(id, (q) => {
+    if (pose && !finished(posesOf(q, who)).some((x) => x.id === pose)) throw new Error("That pose is not finished.");
+    if (q.jobs.keyframes?.status === "running") throw new Error("A key is still being painted; wait for it first.");
+    const m = q.camera;
+    if (!m) throw new Error("Choose a camera move first.");
+    const ms = momentsOf(m);
+    if (!ms.length && who === "main") return void (m.pose = pose || undefined);
+    // A frame-0 moment stands the main character still in the shot's pose: a walk or a second-half
+    // pose would be lost, so those are posed on a moment by hand (Advanced).
+    if (!ms.length && (m.walk || m.poseThen)) throw new Error("This shot walks or changes pose: block a moment under Advanced to pose them.");
+    const first = ms[0]?.frame === 0 ? ms[0] : { frame: 0, marks: ms.length ? {} : { main: { pose: m.pose ?? "" } } };
+    first.marks = { ...first.marks, [who]: { ...first.marks[who], pose } };
+    m.moments = first === ms[0] ? ms : [first, ...ms];
+  });
+  done(id);
 }
 
 // The names first, then KEEP (a later key's beat takes its place, promptFor).

@@ -7,11 +7,11 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { chip } from "@/features/scene/components/chip";
 import { addCastMember, castToPlace } from "@/features/scene/actions/assets";
-import { keyLine } from "../actions/keyframes";
+import { keyLine, keyPoses, setKeyPose } from "../actions/keyframes";
 import { setShotSize, shotSize } from "../actions/shots";
 import { SHOT_TYPES } from "../state";
 import { slug } from "../ingredients";
-import type { CameraBridge } from "./shot-camera";
+import { PickThumb, type CameraBridge } from "./shot-camera";
 import { CameraTiles, SizeCards, useOptionThumbs } from "./option-cards";
 import { FROM_SHELF, FROM_WHO, carries } from "./asset-shelf";
 import { OptionalDetails, PaceMeter, PopChip, WhatHappens, type Detail, type Mention } from "./composer";
@@ -85,14 +85,20 @@ export function ShotRow(props: {
   };
   const onKey = props.cast.filter((x) => x.on).map((x) => x.id).join(",");
   const [line, setLine] = useState<string | null>(null);
+  const [poses, setPoses] = useState<Awaited<ReturnType<typeof keyPoses>>>({});
+  const [asked, setAsked] = useState(0); // a pose picked here: ask the line and the poses again
   // Asked again at once when who is on changes (the toggle's save runs first: server actions run in
   // order), and when a pose or a prop on the stage is saved (the bridge's stage).
   const stage = props.camera?.stage;
   useEffect(() => {
     let live = true;
     keyLine(props.projectId).then((x) => live && setLine(x), () => live && setLine(null));
+    keyPoses(props.projectId).then((x) => live && setPoses(x), () => live && setPoses({}));
     return () => void (live = false);
-  }, [props.projectId, onKey, props.subject, props.move, stage]);
+  }, [props.projectId, onKey, props.subject, props.move, stage, asked]);
+  // A pose picked on a Who chip is what key 1 paints them in: saved, nothing rendered.
+  const pose = (who: string, id: string) =>
+    start(() => setKeyPose(props.projectId, who, id).then(() => (setError(null), setAsked((n) => n + 1)), (e: Error) => setError(e.message)));
   const sizeSpec = SIZES.find((x) => x.id === size);
   const mainOn = props.cast.find((x) => x.id === "main")?.on ?? false;
   const names = props.cast.filter((x) => x.on).map((x) => x.name);
@@ -183,6 +189,17 @@ export function ShotRow(props: {
                 <input type="radio" checked={props.subject === x.id} onChange={() => props.onCast(x.id, true, true)} className="accent-primary" />
                 The shot is about {x.name}
               </label>
+            )}
+            {x.on && !!poses[x.id]?.poses.length && (
+              <div role="group" aria-label={`${x.name}'s pose in key 1`} className="flex flex-col gap-1">
+                <span className="text-muted-foreground">Pose in key 1</span>
+                <div className="flex flex-wrap gap-1">
+                  <PickThumb label="As designed" on={!poses[x.id].current} onPick={() => pose(x.id, "")} />
+                  {poses[x.id].poses.map((p) => (
+                    <PickThumb key={p.id} label={p.label} src={p.src && props.fileUrl(p.src)} on={poses[x.id].current === p.id} onPick={() => pose(x.id, p.id)} />
+                  ))}
+                </div>
+              </div>
             )}
             {x.on && faceOf === x.id ? props.face : x.on && <span className="text-muted-foreground">The face is set on {mainOn ? "the main character" : "who the shot is about"}.</span>}
           </PopChip>
