@@ -379,20 +379,6 @@ export function ShotCamera(props: { projectId: string; set: SetData | null; plac
         extra={
           frameCtx && (
             <>
-              <select aria-label="How many takes" value={frameCtx.shot.count} disabled={frameCtx.shot.busy} onChange={(e) => frameCtx.shot.onCount(Number(e.target.value))} title={frameCtx.shot.cost} className="h-8 rounded-md border bg-background px-2 text-xs">
-                {[1, 2, 3, 4].map((n) => (
-                  <option key={n} value={n}>
-                    {n} take{n === 1 ? "" : "s"}
-                  </option>
-                ))}
-              </select>
-              <Button size="sm" disabled={frameCtx.shot.disabled} onClick={frameCtx.shot.onShot} title={frameCtx.shot.title}>
-                {frameCtx.shot.busy ? <LoadingDots /> : <Clapperboard data-icon="inline-start" />}
-                {frameCtx.shot.label}
-              </Button>
-              <Button variant="outline" size="sm" disabled={frameCtx.shot.disabled} onClick={frameCtx.shot.onDraft} title={frameCtx.shot.draftTitle}>
-                Draft
-              </Button>
               {more && (
                 <Button variant="ghost" size="sm" disabled={pairing || frameCtx.shot.busy || frameCtx.beats.start.trim().length < 3} onClick={pair} title="Shoot this sentence twice with one seed: with the frames and the camera guide, and with the move in words only">
                   {pairing ? <LoadingDots /> : <Clapperboard data-icon="inline-start" />}

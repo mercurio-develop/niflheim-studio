@@ -6,6 +6,7 @@ import { Clapperboard, Dices, Download, Link2, Lock, LockOpen, Plus, Trash2, X }
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { FadeImage } from "@/components/fade-image";
+import { LoadingDots } from "@/components/loading-dots";
 import { Section } from "@/components/section";
 import { FogLoader } from "@/features/wizard/components/fog-loader";
 import { JobPoller } from "@/features/wizard/components/job-poller";
@@ -438,6 +439,36 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
   const chainView = useChain();
   // The composer, docked directly under the stage (shot-camera.tsx renders it under the viewer).
   const composer = <ShotRow projectId={props.projectId} move={props.move} seconds={props.seconds} sayFor={seconds} locked={locked || running} cast={inShot} subject={subject} onCast={setInShotAction} start={beats.start} onStart={(v) => setBeats((b) => ({ ...b, start: v }))} says={says} onSays={setSays} camera={camera} fileUrl={file} face={face} details={details} guide={`${character ? `the character's sheet${fromKey ? ", with key 1 when the face matches" : ""}` : "the keyframes"}${kindChosen ? ", set by hand" : ""}`} detailsOpen={advanced} onDetailsOpen={setAdvanced} onReset={resetDetails} />;
+  // The one Shoot line under the composer: how many takes, what guides them, and Shoot with Draft beside it.
+  const shootBar = (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs" role="group" aria-label="Shoot">
+      <div className="flex items-center gap-1.5" role="radiogroup" aria-label="How many takes" title={cost}>
+        <span className="mr-1 text-muted-foreground">Takes</span>
+        {[1, 2, 3, 4].map((n) => (
+          <button key={n} type="button" role="radio" aria-checked={count === n} disabled={frameValue.shot.busy} onClick={() => setCount(n)} className={chip(count === n)}>
+            {n}
+          </button>
+        ))}
+      </div>
+      <div className="flex items-center gap-1.5" role="radiogroup" aria-label="What guides the takes">
+        <span className="mr-1 text-muted-foreground">Guided by</span>
+        {KINDS.map((x) => (
+          <button key={x.id} type="button" role="radio" aria-checked={kind === x.id} disabled={busy} onClick={() => run(() => setShotKind(props.projectId, x.id))} title={x.line} className={chip(kind === x.id)}>
+            {x.label}
+          </button>
+        ))}
+      </div>
+      <div className="ml-auto flex items-center gap-2">
+        <Button variant="outline" size="sm" disabled={frameValue.shot.disabled} onClick={frameValue.shot.onDraft} title={frameValue.shot.draftTitle}>
+          Draft
+        </Button>
+        <Button size="sm" disabled={frameValue.shot.disabled} onClick={frameValue.shot.onShot} title={frameValue.shot.title}>
+          {frameValue.shot.busy ? <LoadingDots /> : <Clapperboard data-icon="inline-start" />}
+          {frameValue.shot.label}
+        </Button>
+      </div>
+    </div>
+  );
 
   // The shelf's split: the character's own props (made from its sheet's items, or put on this shot's
   // sheet) under them; the rest of the objects standing on the stage under stage props.
@@ -479,7 +510,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
         {locked && <p className="text-xs text-muted-foreground">Held while the frames are painted from these settings.</p>}
         <div className="flex min-w-0 flex-col gap-4">
           <fieldset disabled={locked} className="contents" title={locked ? "The frames are being painted from these settings" : undefined}>
-            <ShotFrameContext.Provider value={{ ...frameValue, composer }}>{props.cameraPanel}</ShotFrameContext.Provider>
+            <ShotFrameContext.Provider value={{ ...frameValue, composer: <>{composer}{shootBar}</> }}>{props.cameraPanel}</ShotFrameContext.Provider>
           </fieldset>
           {/* Narrow, the picture's bar clips Shoot's Missing line: said again under it. */}
           {missing && !busy && <p role="status" className="-mt-2 text-xs text-muted-foreground sm:hidden">{missing}</p>}
