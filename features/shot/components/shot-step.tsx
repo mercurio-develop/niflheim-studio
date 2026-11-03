@@ -436,6 +436,8 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
   };
 
   const chainView = useChain();
+  // The composer, docked directly under the stage (shot-camera.tsx renders it under the viewer).
+  const composer = <ShotRow projectId={props.projectId} move={props.move} seconds={props.seconds} sayFor={seconds} locked={locked || running} cast={inShot} subject={subject} onCast={setInShotAction} start={beats.start} onStart={(v) => setBeats((b) => ({ ...b, start: v }))} says={says} onSays={setSays} camera={camera} fileUrl={file} face={face} details={details} guide={`${character ? `the character's sheet${fromKey ? ", with key 1 when the face matches" : ""}` : "the keyframes"}${kindChosen ? ", set by hand" : ""}`} detailsOpen={advanced} onDetailsOpen={setAdvanced} onReset={resetDetails} />;
 
   // The shelf's split: the character's own props (made from its sheet's items, or put on this shot's
   // sheet) under them; the rest of the objects standing on the stage under stage props.
@@ -473,12 +475,11 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
             </figure>
           )
         )}
-        <ShotRow projectId={props.projectId} move={props.move} seconds={props.seconds} sayFor={seconds} locked={locked || running} cast={inShot} subject={subject} onCast={setInShotAction} start={beats.start} onStart={(v) => setBeats((b) => ({ ...b, start: v }))} says={says} onSays={setSays} camera={camera} fileUrl={file} face={face} details={details} guide={`${character ? `the character's sheet${fromKey ? ", with key 1 when the face matches" : ""}` : "the keyframes"}${kindChosen ? ", set by hand" : ""}`} detailsOpen={advanced} onDetailsOpen={setAdvanced} onReset={resetDetails} />
         {!mainOn && !subject && <p className="text-xs text-muted-foreground">Switch something on: the shot needs someone or something to be about.</p>}
         {locked && <p className="text-xs text-muted-foreground">Held while the frames are painted from these settings.</p>}
         <div className="flex min-w-0 flex-col gap-4">
           <fieldset disabled={locked} className="contents" title={locked ? "The frames are being painted from these settings" : undefined}>
-            <ShotFrameContext.Provider value={frameValue}>{props.cameraPanel}</ShotFrameContext.Provider>
+            <ShotFrameContext.Provider value={{ ...frameValue, composer }}>{props.cameraPanel}</ShotFrameContext.Provider>
           </fieldset>
           {/* Narrow, the picture's bar clips Shoot's Missing line: said again under it. */}
           {missing && !busy && <p role="status" className="-mt-2 text-xs text-muted-foreground sm:hidden">{missing}</p>}

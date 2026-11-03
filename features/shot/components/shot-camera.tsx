@@ -51,8 +51,10 @@ export type ShotState = { label: string; busy: boolean; disabled: boolean; missi
 // onCamera hands the composer (shot-row.tsx) what only the picture holds: the shot's assets for its
 // @ list, and the preset the camera wears with a way to pick another. onBlock hands Shoot the one line of
 // what the keys hold it back for (a painted key that shows someone who is off), null when nothing.
+// composer is the shot row (shot-row.tsx: the action and its Who, Size, Camera and Says chips),
+// docked directly under the stage.
 export type CameraBridge = { assets: SceneAsset[]; preset?: string; ready: boolean; apply: (id: string) => void; thumbs: ThumbStage | null; stage: string }; // stage: the saved move and props, a version for the paint line
-export const ShotFrameContext = createContext<{ beats: Record<BeatId, string>; advanced?: boolean; onAdvanced?: (open: boolean) => void; setBeat: (id: BeatId, v: string) => void; shot: ShotState; onCamera?: (c: CameraBridge) => void; onBlock?: (why: string | null) => void } | null>(null);
+export const ShotFrameContext = createContext<{ beats: Record<BeatId, string>; advanced?: boolean; onAdvanced?: (open: boolean) => void; setBeat: (id: BeatId, v: string) => void; shot: ShotState; onCamera?: (c: CameraBridge) => void; onBlock?: (why: string | null) => void; composer?: React.ReactNode } | null>(null);
 
 // The strip on the picture: start pose, the three lines, end pose. A line edits in place and frames
 // the end it belongs to (the first line the start, the last the end; the middle keeps the end shown).
@@ -413,9 +415,11 @@ export function ShotCamera(props: { projectId: string; set: SetData | null; plac
   return (
     <div id="camera" className="nifl-enter flex flex-col gap-3">
       {!ready && <p className="text-sm text-muted-foreground">Stand the character on the stage in Scene first: every move is aimed at them.</p>}
+      {!viewer && frameCtx?.composer}
       {viewer && (
           <>
             {viewer}
+            {frameCtx?.composer}
             {inFrame && !props.noMain && (
               // The shot row: the pose Key 1 wears (the card on the stage and the shot's sheet both
               // read it); the face is on the Who chip above (shot-row.tsx).
