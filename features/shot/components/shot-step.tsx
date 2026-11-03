@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Clapperboard, Dices, Download, Link2, Lock, LockOpen, Plus, Trash2, X } from "lucide-react";
+import { Clapperboard, Dices, Download, Link2, Lock, LockOpen, Play, Plus, Trash2, Video, X } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { FadeImage } from "@/components/fade-image";
@@ -194,12 +194,24 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
   // What the centre plays: the take that was chosen (never the newest), else key 1 still.
   const chosenTake = props.shot?.picked !== undefined ? takes[props.shot.picked] : undefined;
   const activeKey1 = props.shots.find((s) => s.active)?.key1 ?? null;
+  const [centerMode, setCenterMode] = useState<"edit" | "play">(chosenTake ? "play" : "edit");
+  const lastTakesLen = useRef(takes.length);
+  useEffect(() => {
+    if (takes.length > lastTakesLen.current) {
+      setCenterMode("play");
+    }
+    lastTakesLen.current = takes.length;
+  }, [takes.length]);
+
   const player = useRef<HTMLVideoElement>(null);
   const replay = (id: string) => {
-    const v = player.current;
-    if (!v || !props.shots.find((s) => s.id === id)?.active) return;
-    v.currentTime = 0;
-    v.play().catch(() => {});
+    setCenterMode("play");
+    setTimeout(() => {
+      const v = player.current;
+      if (!v || !props.shots.find((s) => s.id === id)?.active) return;
+      v.currentTime = 0;
+      v.play().catch(() => {});
+    }, 60);
   };
   const now: TakeSetup = { in: inShot.filter((x) => x.on).map((x) => x.name), subject: inShot.find((x) => x.id === subject)?.name, expression: expression || undefined, beats: { start: beats.start, then: beats.then || undefined, end: beats.end || undefined }, kind, move: props.move, seconds: Math.round(props.seconds * 10) / 10 };
   // What a running take's card shows behind it: the sheet a sheet-only take is shot from, else key 1.
@@ -491,27 +503,61 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
           <MakeAll projectId={props.projectId} busy={running || props.keysRunning} />
         </aside>
         <section aria-label="Stage" {...paneProps("stage", pane, "flex min-w-0 flex-col gap-6")}>
-        <div className="nifl-enter flex flex-col gap-1">
-          <span className="font-mono text-xs text-muted-foreground">Shot {shotNo} of {props.shots.length}</span>
-          <h1 className="text-2xl font-semibold tracking-tight">{props.shots.find((s) => s.active)?.name ?? "Say what happens"}</h1>
+        <div className="nifl-enter flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-col gap-0.5">
+            <span className="font-mono text-xs text-muted-foreground">Shot {shotNo} of {props.shots.length}</span>
+            <h1 className="text-2xl font-semibold tracking-tight">{props.shots.find((s) => s.active)?.name ?? "Say what happens"}</h1>
+          </div>
+          <div className="flex items-center gap-1 rounded-full border bg-card/60 p-1 text-xs" role="tablist" aria-label="Viewer Mode">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={centerMode === "edit"}
+              onClick={() => setCenterMode("edit")}
+              className={cn("flex items-center gap-1.5 rounded-full px-3 py-1 font-medium transition-colors", centerMode === "edit" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}
+            >
+              <Video className="size-3.5" />
+              <span>Direct 3D</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={centerMode === "play"}
+              onClick={() => setCenterMode("play")}
+              disabled={!chosenTake && !last && !activeKey1}
+              className={cn("flex items-center gap-1.5 rounded-full px-3 py-1 font-medium transition-colors", centerMode === "play" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground disabled:opacity-40")}
+            >
+              <Play className="size-3.5" />
+              <span>Watch Take{chosenTake ? " ★" : ""}</span>
+            </button>
+          </div>
         </div>
-        {chosenTake ? (
-          <video key={chosenTake.video} ref={player} src={file(chosenTake.video)} aria-label={`Shot ${shotNo}, the chosen take`} autoPlay controls loop playsInline preload="auto" className="aspect-[768/448] w-full rounded-md border bg-black object-contain" />
-        ) : (
-          activeKey1 && (
-            <figure className="flex flex-col gap-1">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={file(activeKey1)} alt={`Shot ${shotNo}, key 1`} className="aspect-[768/448] w-full rounded-md border bg-black object-contain" />
-              <figcaption className="text-xs text-muted-foreground">Key 1: no take chosen yet.</figcaption>
-            </figure>
-          )
-        )}
-        {!mainOn && !subject && <p className="text-xs text-muted-foreground">Switch something on: the shot needs someone or something to be about.</p>}
-        {locked && <p className="text-xs text-muted-foreground">Held while the frames are painted from these settings.</p>}
         <div className="flex min-w-0 flex-col gap-4">
-          <fieldset disabled={locked} className="contents" title={locked ? "The frames are being painted from these settings" : undefined}>
-            <ShotFrameContext.Provider value={{ ...frameValue, composer: <>{composer}{shootBar}</> }}>{props.cameraPanel}</ShotFrameContext.Provider>
-          </fieldset>
+          {centerMode === "play" ? (
+            <div className="flex flex-col gap-4">
+              {chosenTake ? (
+                <video key={chosenTake.video} ref={player} src={file(chosenTake.video)} aria-label={`Shot ${shotNo}, the chosen take`} autoPlay controls loop playsInline preload="auto" className="aspect-[768/448] w-full rounded-md border bg-black object-contain" />
+              ) : last ? (
+                <video key={last.video} ref={player} src={file(last.video)} aria-label={`Shot ${shotNo}, latest take`} autoPlay controls loop playsInline preload="auto" className="aspect-[768/448] w-full rounded-md border bg-black object-contain" />
+              ) : (
+                activeKey1 && (
+                  <figure className="flex flex-col gap-1">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={file(activeKey1)} alt={`Shot ${shotNo}, key 1`} className="aspect-[768/448] w-full rounded-md border bg-black object-contain" />
+                    <figcaption className="text-xs text-muted-foreground">Key 1: no take chosen yet.</figcaption>
+                  </figure>
+                )
+              )}
+              <div className="flex flex-col gap-2 rounded-lg border bg-card/40 p-3">
+                {composer}
+                {shootBar}
+              </div>
+            </div>
+          ) : (
+            <fieldset disabled={locked} className="contents" title={locked ? "The frames are being painted from these settings" : undefined}>
+              <ShotFrameContext.Provider value={{ ...frameValue, composer: <>{composer}{shootBar}</> }}>{props.cameraPanel}</ShotFrameContext.Provider>
+            </fieldset>
+          )}
           {/* Narrow, the picture's bar clips Shoot's Missing line: said again under it. */}
           {missing && !busy && <p role="status" className="-mt-2 text-xs text-muted-foreground sm:hidden">{missing}</p>}
           {/* The key strip under the player: the shot's keys on its timeline (key-strip.tsx). */}
