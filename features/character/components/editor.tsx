@@ -234,12 +234,12 @@ export function Editor(props: {
       ? `Finding the ${part ?? "part"}`
       : loader?.detail ?? (running === "tags" ? (naming ? "Naming the parts" : "Finding the parts") : "Repainting");
   const loaderExpected = running === "mask" ? 8 : running === "brush" ? 30 : running === "tags" ? (naming ? 15 : 8 * Math.max(1, partsLeft)) : 45;
-  const rail: [Tool, string, typeof Brush, string][] = [
-    ["part", "Part", ScanSearch, "Select a part by name"],
-    ["paint", "Paint", Brush, "Paint the selection (X switches add / erase)"],
+  // Whole picture first, then by hand, then by name; a view's editor has no Restyle.
+  const rail = ([
     ["restyle", "Restyle", Palette, `Repaint the whole ${ops.noun} in another style`],
-  ];
-  if (!ops.restyle) rail.pop();
+    ["paint", "Paint", Brush, "Paint the selection (X switches add / erase)"],
+    ["part", "Part", ScanSearch, "Select a part by name"],
+  ] as [Tool, string, typeof Brush, string][]).filter(([id]) => id !== "restyle" || !!ops.restyle);
 
   return (
     <Section
