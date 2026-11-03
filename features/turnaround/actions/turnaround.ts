@@ -8,6 +8,7 @@ import { ASSETS } from "../flags";
 import { paintViews } from "@/lib/asset-3d";
 import { runWorkflow } from "@/lib/comfy";
 import { cancelJob, startJob, type JobCtx } from "@/lib/jobs";
+import { generateMesh } from "./mesh";
 import { drawSheet, paintSheet } from "../sheet";
 import { partSearches } from "@/lib/parts";
 import { characterImage, firstView, frontPrompt, viewImage, viewPrompt, VIEWS, viewsFor } from "@/lib/progress";
@@ -157,8 +158,11 @@ const describe = (o: TurnaroundOptions) => [o.body === "animal" ? "on four legs"
 
 // Generate: each hidden object is found, kept (if asked) and painted out of the character with its
 // mask; then the front from that clean character (pose, prompt), then every view from that front.
-export async function generateTurnaround(id: string, rawOptions: z.input<typeof Options>, rawCid?: unknown) {
+// cascade: the sheet (with its props and expressions) and the 3D model, if there is one, are made
+// again after the views (Update below, after an edit).
+export async function generateTurnaround(id: string, rawOptions: z.input<typeof Options>, rawCid?: unknown, rawCascade?: unknown) {
   const options = Options.parse(rawOptions);
+  const cascade = z.boolean().optional().parse(rawCascade) ?? false;
   if (options.body === "animal") options.pose = "designed"; // on four legs: never a T-pose
   const cid = Cid.parse(rawCid) ?? "c1";
   options.keep = ASSETS ? options.keep.filter((k) => options.hide.includes(k)) : [];
@@ -204,28 +208,53 @@ export async function generateTurnaround(id: string, rawOptions: z.input<typeof 
         await ctx.progress(`Making the ${label(v.id).toLowerCase()} view (${i + 2}/${views.length})`);
         if (!(await makeView(id, v.id, anchor, viewPrompt(v.id, options), ctx, `${label(v.id)} · from the ${label(first).toLowerCase()}`, cid))) return;
       }
-      void sheetAfter(id, cid);
+      void below(id, cid, cascade);
     },
     `Making the front view (1/${views.length})`,
   );
   done(id);
 }
 
-// A character's first turnaround goes straight on to its sheet, so the faces and the sheet paint
-// while the user looks at the views. It waits for the turnaround job to be marked done (the GPU
-// lock is one job at a time). A sheet already drawn is left as it is: its props and expressions
-// were chosen, and Generate on the sheet repaints it.
-async function sheetAfter(id: string, cid: string) {
-  const key = charKey(cid, "turnaround");
-  for (let i = 0; i < 60; i++) {
+// What follows a turnaround, once its job is marked done (the GPU lock is one job at a time): a
+// character's first turnaround goes straight on to its sheet, so the faces and the sheet paint
+// while the user looks at the views. A sheet already drawn is left as it is (its props and
+// expressions were chosen; Generate on the sheet repaints it), unless cascade (Update below after
+// an edit): then the sheet is painted again with the same props and expressions, and the 3D model,
+// if there is one, is built again after it.
+async function below(id: string, cid: string, cascade: boolean) {
+  const p = await doneJob(id, charKey(cid, "turnaround"), 60);
+  if (!p || !viewImage(p, "front", cid)) return;
+  const sheet = charOf(p, cid).sheet;
+  if (sheet?.drawn && !cascade) return;
+  const items = (sheet?.cells ?? []).filter((c) => c.kind === "item").map((c) => c.label);
+  const expressions = (sheet?.cells ?? []).filter((c) => c.kind === "expression").map((c) => c.label);
+  const ok = await startJob(id, charKey(cid, "sheet"), (ctx) => paintSheet(id, cid, items, ctx, expressions), "Painting the sheet").then(() => true, () => false);
+  done(id);
+  if (!ok || !cascade || !charOf(p, cid).mesh) return;
+  if (await doneJob(id, charKey(cid, "sheet"), 600)) await generateMesh(id, cid).catch(() => {});
+}
+
+// The project once this job has left "running", if it ended done; null if it failed, was
+// cancelled or still runs after `seconds`.
+async function doneJob(id: string, key: string, seconds: number) {
+  for (let i = 0; i < seconds; i++) {
     await new Promise((r) => setTimeout(r, 1000));
     const p = await getProject(id);
     const job = p?.jobs[key];
     if (!p || job?.status === "running") continue;
-    if (job?.status !== "done" || charOf(p, cid).sheet?.drawn || !viewImage(p, "front", cid)) return;
-    await startJob(id, charKey(cid, "sheet"), (ctx) => paintSheet(id, cid, [], ctx, []), "Painting the sheet").catch(() => {});
-    return done(id);
+    return job?.status === "done" ? p : null;
   }
+  return null;
+}
+
+// Update below: an edit made a new version of the character, so the turnaround (with the options
+// it was made with), the sheet and the 3D model are made again from it, one after another.
+export async function updateBelow(id: string, rawCid?: unknown) {
+  const cid = Cid.parse(rawCid) ?? "c1";
+  const p = await getProject(id);
+  const t = p && charOf(p, cid).turnaround;
+  if (!t) throw new Error("Generate the turnaround first.");
+  await generateTurnaround(id, t.options, cid, true);
 }
 
 // Again for one view: the first view (the front; an animal's side) again from the character, any

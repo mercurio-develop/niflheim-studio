@@ -15,7 +15,8 @@ import { STYLES, styleById } from "@/lib/styles";
 import { cn } from "@/lib/utils";
 import { KIND_DOT, versionKind } from "@/lib/versions";
 import { addSelection, readParts, cancel, maskPart, redo, removeSelection, repaintSelection, rebuildStyle, restyleCurrent, retryEdit, savePart, undo } from "../actions/character";
-import { Section } from "@/components/section";
+import { Section, SectionFire } from "@/components/section";
+import { updateBelow } from "@/features/turnaround/actions/turnaround";
 import { SelectionCanvas, type SelectionHandle } from "./selection-canvas";
 
 const FALLBACK = ["hair", "face", "coat", "pants", "boots"];
@@ -58,7 +59,7 @@ export function Editor(props: {
   title?: { n: string; title: string; line: string };
   id?: string; // anchor for the step's section nav
   open?: boolean; // where work is due; the Character step folds Edit once the turnaround exists
-  fresh?: boolean; // turnaround already painted from this version
+  fresh?: boolean; // the steps below (turnaround, sheet, 3D) were made from this version, or there are none yet
   version: Version;
   parentImage: string | null;
   moves: { undo: number | null; redo: number | null };
@@ -631,6 +632,16 @@ export function Editor(props: {
         </div>
       </div>
       {ops.footer}
+      {/* An edit made a new version: the turnaround, the sheet and the 3D model are made again from it. */}
+      {!props.ops && target === "character" && props.fresh === false && (
+        <SectionFire hint="This version is newer than the turnaround, sheet and 3D model below">
+          <Button type="button" size="lg" disabled={busy} onClick={() => act(() => updateBelow(props.projectId, props.cid))}>
+            {pending && !running ? <LoadingDots /> : null}
+            Update below
+            <ArrowRight data-icon="inline-end" />
+          </Button>
+        </SectionFire>
+      )}
     </Section>
   );
 }

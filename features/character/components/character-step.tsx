@@ -153,7 +153,7 @@ export function CharacterStep({ project, cid = "c1" }: { project: Project; cid?:
                 moves={moves}
                 style={c.style ?? "painterly"}
                 jobs={{ mask: jobs.mask, swap: jobs.swap, tags: jobs.tags, brush: jobs.brush, restyle: jobs.restyle }}
-                fresh={accepted}
+                fresh={!t || fresh}
               />
             </div>
           )}
