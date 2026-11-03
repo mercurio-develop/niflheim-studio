@@ -9,6 +9,7 @@ import { ShotStep } from "@/features/shot/components/shot-step";
 import type { ShotListRow } from "@/features/shot/components/shot-list";
 import { asShot, beatsStale, keysProblem, sizeOf, subjectOf, suggestedKind } from "@/features/shot/state";
 import { namedCaptions, whoOf } from "@/features/shot/ingredients";
+import { NextBar } from "@/features/wizard/components/next-bar";
 import { StepRail } from "@/features/wizard/components/step-rail";
 import { mainInShot, placementStale, shotAssets, stepStates } from "@/lib/progress";
 import { previousInReel, reelOrder } from "@/features/reel/clips";
@@ -46,6 +47,14 @@ async function Shot({ params }: { params: Promise<{ id: string }> }) {
       chosen: picked ? (picked.strip ?? null) : null,
     };
   });
+  // The NextBar's status: how many shots have a chosen take, and whether one is rendering now.
+  const chosen = shots.filter((s) => s.state === "chosen").length;
+  const rendering = shots.some((s) => s.state === "running");
+  const status = rendering
+    ? (project.jobs.shot?.detail ?? "Rendering a take...")
+    : chosen === shots.length
+      ? `All ${shots.length} ${shots.length === 1 ? "shot has" : "shots have"} a chosen take.`
+      : `${chosen} of ${shots.length} shots have a chosen take. Pick a take to put a shot in the reel.`;
   return (
     <main className="flex w-full flex-1 flex-col">
       <div className="mx-auto w-full max-w-6xl px-4 pt-4">
@@ -82,6 +91,11 @@ async function Shot({ params }: { params: Promise<{ id: string }> }) {
         keysRunning={["keyframes", "stage", "layout", "shotsheet"].some((j) => project.jobs[j]?.status === "running")}
         cameraPanel={<ShotCamera projectId={id} set={project.set ?? null} placement={project.stage ?? null} camera={project.camera ?? null} blocks={project.blocks ?? []} assets={shotAssets(project)} poses={project.poses ?? []} noMain={!mainInShot(project)} />}
         keyPanel={<ShotKeyframes projectId={id} set={project.set ?? null} placement={project.stage ?? null} camera={project.camera ?? null} keyframes={k ?? null} blocks={project.blocks ?? []} assets={shotAssets(project)} poses={project.poses ?? []} job={project.jobs.keyframes} continuity={continuity} layout={project.layout ?? null} layoutJob={project.jobs.layout} beatsChanged={beatsStale(project)} noMain={!mainInShot(project)} canCut={(project.shot?.kind ?? suggestedKind(project)) === "camera"} />}
+      />
+      <NextBar
+        back={{ href: `/p/${id}/scene`, label: "Place" }}
+        summary={status}
+        next={{ label: "Watch Reel", href: `/p/${id}/export`, disabled: chosen === 0, hint: chosen === 0 ? "Pick a take first" : undefined }}
       />
     </main>
   );

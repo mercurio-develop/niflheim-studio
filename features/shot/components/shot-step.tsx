@@ -452,7 +452,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
       <ShotTabs pane={pane} onPane={setPane} counts={{ shots: props.shots.length, takes: takes.length }} />
       {/* Three panes: the shots on the left, the stage in the centre, the takes on the right. Both rails stay put and scroll on their own. */}
       <div className="grid flex-1 items-start gap-6 px-4 py-6 lg:grid-cols-[17rem_minmax(0,1fr)_20rem]">
-        <aside aria-label="Shots" {...paneProps("shots", pane, "nifl-enter flex min-w-0 flex-col gap-3 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-(--spacing(8)))] lg:overflow-y-auto")}>
+        <aside aria-label="Shots" {...paneProps("shots", pane, "nifl-enter flex min-w-0 flex-col gap-3 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-(--spacing(24)))] lg:overflow-y-auto")}>
           <span className="font-mono text-xs text-muted-foreground">Shots · {props.shots.length}</span>
           <ShotList projectId={props.projectId} shots={props.shots} joins={props.joins} locked={running} hasTake={takes.length > 0} empty={props.shots.length === 1 && !props.shot?.action && !takes.length && !props.shot?.line} version={`${props.move}|${inShot.filter((x) => x.on).map((x) => x.id)}|${says.who}`} onPlay={replay} />
           <MakeAll projectId={props.projectId} busy={running || props.keysRunning} />
@@ -491,7 +491,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
         </div>
         </section>
 
-        <aside aria-label="Takes" {...paneProps("takes", pane, "flex min-w-0 flex-col gap-4 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-(--spacing(8)))] lg:overflow-y-auto")}>
+        <aside aria-label="Takes" {...paneProps("takes", pane, "flex min-w-0 flex-col gap-4 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-(--spacing(24)))] lg:overflow-y-auto")}>
         <AssetShelf items={inShot} assets={camera?.assets ?? []} carried={carried} mainImage={props.faceRef ?? props.sheet} fileUrl={file} onCast={setInShotAction} locked={locked || running} />
         <TakesRail
           projectId={props.projectId}
