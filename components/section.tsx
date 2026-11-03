@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, SlidersHorizontal } from "lucide-react";
 import { SectionTitle } from "@/components/section-title";
 import { cn } from "@/lib/utils";
 
@@ -39,7 +39,7 @@ export function Section(props: {
 
   return (
     <section id={props.id} className={cn("flex min-w-0 scroll-mt-20 flex-col gap-3", props.className)} style={props.style}>
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b pb-3">
         <button
           type="button"
           aria-expanded={open}
@@ -77,9 +77,10 @@ export function SectionFire(props: { hint?: React.ReactNode; children: React.Rea
 // SectionNav asks a section to open with this window event (detail: the section's id).
 export const OPEN_SECTION = "nifl:open-section";
 
-// Options and experiments a step does not need for its one job: folded until asked for.
+// Options and experiments a step does not need for its one job: folded until asked for, marked
+// Advanced so it is seen, with a hint that says what is inside and that it is optional.
 // `open` works like Section's: it opens again whenever it turns true and never folds by itself.
-export function More(props: { label?: string; summary?: string; open?: boolean; children: React.ReactNode }) {
+export function More(props: { label?: string; summary?: string; hint?: string; open?: boolean; children: React.ReactNode }) {
   const due = props.open ?? false;
   const [open, setOpen] = useState(due);
   const [lastDue, setLastDue] = useState(due);
@@ -95,12 +96,15 @@ export function More(props: { label?: string; summary?: string; open?: boolean; 
         aria-expanded={open}
         aria-controls={body}
         onClick={() => setOpen(!open)}
-        className="flex max-w-full min-w-0 items-center gap-1.5 self-start rounded-md text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex max-w-full min-w-0 items-center gap-2 self-start rounded-md border border-dashed px-2.5 py-1 text-sm text-foreground outline-none transition-colors hover:border-ring/60 hover:bg-card focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <ChevronDown aria-hidden className={cn("size-4 shrink-0 transition-transform", !open && "-rotate-90")} />
-        <span className="shrink-0">{props.label ?? "More"}</span>
-        {!open && props.summary && <span className="min-w-0 truncate text-xs">· {props.summary}</span>}
+        <SlidersHorizontal aria-hidden className="size-3.5 shrink-0 text-primary" />
+        <span className="shrink-0 font-medium">{props.label ?? "More"}</span>
+        <span className="shrink-0 rounded-sm bg-muted px-1 font-mono text-[10px] uppercase tracking-wide text-muted-foreground">Advanced</span>
+        {!open && props.summary && <span className="min-w-0 truncate text-xs text-muted-foreground">{props.summary}</span>}
+        <ChevronDown aria-hidden className={cn("size-4 shrink-0 text-muted-foreground transition-transform", !open && "-rotate-90")} />
       </button>
+      {props.hint && <p className="-mt-1 max-w-prose text-xs leading-5 text-muted-foreground">{props.hint}</p>}
       <div id={body} hidden={!open} className="flex min-w-0 flex-col gap-4">
         {props.children}
       </div>

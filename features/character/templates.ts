@@ -8,7 +8,7 @@ export const CHARACTER_TEMPLATES = [
     label: "Fox",
     style: "kids3d",
     prompt:
-      "a friendly young red fox standing upright, bright orange fur, white chest and tail tip, big green eyes, a small blue scarf, fluffy tail",
+      "a friendly young red fox with bright orange fur, a white chest and tail tip, big green eyes, a small blue scarf and a fluffy tail, standing upright",
   },
   {
     id: "troll",
@@ -22,7 +22,7 @@ export const CHARACTER_TEMPLATES = [
     label: "Cyan dragon",
     style: "kids3d",
     prompt:
-      "a tiny friendly cyan dragon, round belly, big sparkling eyes, small bat wings, smooth turquoise scales, sitting like a puppy",
+      "a tiny friendly cyan dragon with a round belly, big sparkling eyes, small bat wings and smooth turquoise scales, sitting like a puppy",
   },
   {
     id: "keeper",

@@ -134,7 +134,7 @@ export function TurnaroundSections(props: {
         className="nifl-enter"
         style={{ "--i": 3 } as React.CSSProperties}
       >
-        <More label="Set up" summary={`${poseLabel(options)}${options.hide.length ? ` · without ${options.hide.join(", ")}` : ""}${options.extras.length ? ` · + ${options.extras.join(", ")}` : ""}`} open={none}>
+        <More label="Set up" hint="Optional: the defaults work for most characters. Choose the pose (relaxed or as designed), parts to leave out of every view (they can become props), and extra top or bottom views." summary={`${poseLabel(options)}${options.hide.length ? ` · without ${options.hide.join(", ")}` : ""}${options.extras.length ? ` · + ${options.extras.join(", ")}` : ""}`} open={none}>
           <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-x-3 gap-y-3">
             <span className="text-xs text-muted-foreground">Pose</span>
             <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Pose">
@@ -347,7 +347,7 @@ export function TurnaroundSections(props: {
         </SectionFire>
       </Section>
 
-      <More label="Poses" summary={props.poses.length ? props.poses.map((p) => p.label).join(", ") : "the same character in other poses, for shots"} open={props.poses.some((p) => props.jobs[`pose:${p.id}`]?.status === "running")}>
+      <More label="Poses" hint="Optional: the same character painted in other poses (sitting, running, waving). A shot can start from a pose instead of the standing turnaround." summary={props.poses.length ? props.poses.map((p) => p.label).join(", ") : "the same character in other poses, for shots"} open={props.poses.some((p) => props.jobs[`pose:${p.id}`]?.status === "running")}>
         <PosesPanel cid={props.cid} projectId={props.projectId} poses={props.poses} jobs={props.jobs} locked={!!props.locked || !image("front")} busy={blocked} />
       </More>
 

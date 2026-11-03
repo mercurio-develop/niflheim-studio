@@ -11,7 +11,6 @@ import { parentIn, stackMoves } from "@/lib/history";
 import { mergeParts, partsFromTags, partSearches } from "@/lib/parts";
 import { CID, charDir, charKey, charOf, getProject, projectDir, updateProject, type Edit, type Project, type Version, type ViewId } from "@/lib/store";
 import { mediumOf, styleById } from "@/lib/styles";
-import { characterImage } from "@/lib/progress";
 import { drawSheet } from "@/features/turnaround/sheet";
 import { Count, Index, Prompt, REFERENCE_TYPES, StyleId, referenceError } from "../schemas";
 
@@ -233,7 +232,7 @@ export async function pickConcept(id: string, rawIndex: number, rawSet?: number,
   const index = Index.parse(rawIndex);
   const set = rawSet === undefined ? undefined : Index.parse(rawSet);
   const cid = Cid.parse(rawCid) ?? "c1";
-  const p = await updateProject(id, (q) => {
+  await updateProject(id, (q) => {
     const c = charOf(q, cid).character;
     const images = set === undefined ? c.concepts : c.sets?.[set]?.images;
     const image = images?.[index];
@@ -247,40 +246,27 @@ export async function pickConcept(id: string, rawIndex: number, rawSet?: number,
     c.versions.push({ image, label: `Concept ${index + 1}${set === undefined ? "" : ` · set ${set + 1}`}`, parts: {} });
     c.current = c.versions.length - 1;
   });
-  const c = charOf(p, cid).character;
-  const at = c.current!;
-  const image = c.versions[at].image;
-  // Parts are read so Edit has chips, then SAM finds each region once and stores it on the version.
-  const v = c.versions[at];
-  const missing = (v.tags ?? []).some((t) => !v.parts[t]);
-  if (!v.tags || missing) {
-    const first = v.tags?.find((t) => !v.parts[t]);
-    await startJob(
-      id,
-      charKey(cid, "tags"),
-      (ctx) => (v.tags ? saveNamedMasks(id, "character", cid, at, image, v.tags ?? [], ctx) : tagVersion(id, at, image, ctx, "character", cid)),
-      first ? `Finding the ${first}` : "Naming the parts",
-    ).catch(() => {});
-  }
   done(id);
 }
 
-// Edit is done: this version may feed the turnaround. Generate there paints the sides; Generate
-// on the sheet paints the reference from those sides, poses and expressions.
-export async function acceptEdit(id: string, rawCid?: unknown) {
+// Edit is optional: picking a concept no longer reads its parts (Florence names them, then SAM
+// finds each, about 15 s plus 8 s a part, holding the GPU so the turnaround waited). Name the
+// parts in Edit asks for them: then SAM finds each region once and stores it on the version.
+export async function readParts(id: string, rawCid?: unknown) {
   const cid = Cid.parse(rawCid) ?? "c1";
   const p = await load(id);
-  const image = characterImage(p, cid);
-  if (!image) throw new Error("Pick a concept first.");
-  const at = charOf(p, cid).character.current!;
-  const v = charOf(p, cid).character.versions[at];
-  if (!v.tags && p.jobs[charKey(cid, "tags")]?.status === "running") throw new Error("Wait for the parts to be read.");
-  await updateProject(id, (q) => {
-    charOf(q, cid).character.accepted = image;
-  });
-  if (!v.tags) {
-    await startJob(id, charKey(cid, "tags"), (ctx) => tagVersion(id, at, image, ctx, "character", cid)).catch(() => {});
-  }
+  const c = charOf(p, cid).character;
+  if (c.current === null || !c.versions[c.current]) throw new Error("Pick a concept first.");
+  const at = c.current;
+  const v = c.versions[at];
+  if (v.tags && v.tags.every((t) => v.parts[t])) return done(id);
+  const first = v.tags?.find((t) => !v.parts[t]);
+  await startJob(
+    id,
+    charKey(cid, "tags"),
+    (ctx) => (v.tags ? saveNamedMasks(id, "character", cid, at, v.image, v.tags, ctx) : tagVersion(id, at, v.image, ctx, "character", cid)),
+    first ? `Finding the ${first}` : "Naming the parts",
+  );
   done(id);
 }
 

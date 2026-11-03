@@ -41,7 +41,7 @@ export function MeshSection(props: { projectId: string; mesh: Mesh | null; views
   return (
     <Section
       id="model"
-      n="6"
+      n="5"
       tone="bg-tone-cyan"
       title="3D model"
       line="Optional. A mesh from the front, side and back. Skip it: Next does not wait."

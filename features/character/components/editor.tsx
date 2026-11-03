@@ -14,8 +14,8 @@ import type { Job, Version } from "@/lib/store";
 import { STYLES, styleById } from "@/lib/styles";
 import { cn } from "@/lib/utils";
 import { KIND_DOT, versionKind } from "@/lib/versions";
-import { acceptEdit, addSelection, cancel, maskPart, redo, removeSelection, repaintSelection, rebuildStyle, restyleCurrent, retryEdit, savePart, undo } from "../actions/character";
-import { Section, SectionFire } from "@/components/section";
+import { addSelection, readParts, cancel, maskPart, redo, removeSelection, repaintSelection, rebuildStyle, restyleCurrent, retryEdit, savePart, undo } from "../actions/character";
+import { Section } from "@/components/section";
 import { SelectionCanvas, type SelectionHandle } from "./selection-canvas";
 
 const FALLBACK = ["hair", "face", "coat", "pants", "boots"];
@@ -247,7 +247,7 @@ export function Editor(props: {
       n={props.title?.n ?? "2"}
       tone="bg-primary"
       title={props.title?.title ?? "Edit"}
-      line={props.title?.line ?? "Pick a tool on the left, then set it and act in the card on the right. Looks good unlocks the turnaround."}
+      line={props.title?.line ?? "Optional: pick a tool on the left, then set it and act in the card on the right. Skip it and go straight to the turnaround."}
       summary={`${props.version.label} · open to change a part`}
       open={props.open}
     >
@@ -474,6 +474,13 @@ export function Editor(props: {
                           </button>
                         ))
                       )}
+                      {/* Parts are read only when asked (Edit is optional, and reading them holds the GPU). */}
+                      {!props.ops && target === "character" && !props.version.tags && !naming && (
+                        <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => act(() => readParts(props.projectId, props.cid))} title="Florence names the parts, then each is found once (about 15 s plus 8 s a part)">
+                          <ScanSearch data-icon="inline-start" />
+                          Name the parts
+                        </Button>
+                      )}
                       <form
                         className="flex w-full items-center gap-1.5 pt-1"
                         onSubmit={(e) => {
@@ -624,15 +631,6 @@ export function Editor(props: {
         </div>
       </div>
       {ops.footer}
-      {!props.ops && target === "character" && !props.fresh && (
-        <SectionFire hint={naming ? "Wait for the parts to be read" : filling ? "Wait for the part regions" : "Unlocks the turnaround. Generate there paints every side."}>
-          <Button type="button" size="lg" disabled={busy || filling} onClick={() => act(() => acceptEdit(props.projectId, props.cid))}>
-            {pending && !running ? <LoadingDots /> : null}
-            Looks good
-            <ArrowRight data-icon="inline-end" />
-          </Button>
-        </SectionFire>
-      )}
     </Section>
   );
 }

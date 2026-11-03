@@ -35,7 +35,7 @@ export function AssetsShelf(props: { projectId: string; assets: Asset[]; jobs: R
   return (
     <Section
       id="assets"
-      n="5"
+      n=""
       tone="bg-tone-pink"
       title="Assets"
       line="Objects you hid, kept as their own parts. Paint their views when you need them."

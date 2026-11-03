@@ -8,7 +8,7 @@ import { ASSETS } from "../flags";
 import { paintViews } from "@/lib/asset-3d";
 import { runWorkflow } from "@/lib/comfy";
 import { cancelJob, startJob, type JobCtx } from "@/lib/jobs";
-import { drawSheet } from "../sheet";
+import { drawSheet, paintSheet } from "../sheet";
 import { partSearches } from "@/lib/parts";
 import { characterImage, firstView, frontPrompt, viewImage, viewPrompt, VIEWS, viewsFor } from "@/lib/progress";
 import { CID, charDir, charKey, charOf, getProject, projectDir, updateProject, type Edit, type TurnaroundOptions, type ViewId } from "@/lib/store";
@@ -165,9 +165,6 @@ export async function generateTurnaround(id: string, rawOptions: z.input<typeof 
   const p = await getProject(id);
   const source = p && characterImage(p, cid);
   if (!source) throw new Error("Finish the character first.");
-  const data = charOf(p, cid);
-  // Generate paints this version only after Looks good, or again for the same source.
-  if (data.character.accepted !== source && data.turnaround?.source !== source) throw new Error("Looks good in Edit first.");
   const views = viewsFor(options);
   await startJob(
     id,
@@ -207,10 +204,28 @@ export async function generateTurnaround(id: string, rawOptions: z.input<typeof 
         await ctx.progress(`Making the ${label(v.id).toLowerCase()} view (${i + 2}/${views.length})`);
         if (!(await makeView(id, v.id, anchor, viewPrompt(v.id, options), ctx, `${label(v.id)} · from the ${label(first).toLowerCase()}`, cid))) return;
       }
+      void sheetAfter(id, cid);
     },
     `Making the front view (1/${views.length})`,
   );
   done(id);
+}
+
+// A character's first turnaround goes straight on to its sheet, so the faces and the sheet paint
+// while the user looks at the views. It waits for the turnaround job to be marked done (the GPU
+// lock is one job at a time). A sheet already drawn is left as it is: its props and expressions
+// were chosen, and Generate on the sheet repaints it.
+async function sheetAfter(id: string, cid: string) {
+  const key = charKey(cid, "turnaround");
+  for (let i = 0; i < 60; i++) {
+    await new Promise((r) => setTimeout(r, 1000));
+    const p = await getProject(id);
+    const job = p?.jobs[key];
+    if (!p || job?.status === "running") continue;
+    if (job?.status !== "done" || charOf(p, cid).sheet?.drawn || !viewImage(p, "front", cid)) return;
+    await startJob(id, charKey(cid, "sheet"), (ctx) => paintSheet(id, cid, [], ctx, []), "Painting the sheet").catch(() => {});
+    return done(id);
+  }
 }
 
 // Again for one view: the first view (the front; an animal's side) again from the character, any

@@ -79,7 +79,7 @@ export function SheetSection(props: {
   return (
     <Section
       id="sheet"
-      n="5"
+      n="4"
       tone="bg-tone-lilac"
       title="Sheet"
       line="The reference LTX keeps this character to: faces, the things they carry, the expressions you pick, then every side. Generate draws it from all of that."
@@ -118,7 +118,7 @@ export function SheetSection(props: {
         </div>
       </div>
 
-      <More label="Expressions" summary={picked.length ? picked.join(", ") : "faces the sheet paints"}>
+      <More label="Expressions" hint="Optional: faces like happy, angry or surprised, painted from the front close-up. A shot can hold the character to one of them." summary={picked.length ? picked.join(", ") : "faces the sheet paints"}>
       <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-start gap-x-3 gap-y-3">
         <span className="pt-0.5 text-xs text-muted-foreground">Expressions</span>
         <div className="flex flex-col gap-1.5">

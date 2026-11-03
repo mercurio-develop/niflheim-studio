@@ -71,8 +71,9 @@ export function Composer(props: {
         }}
       />
       {props.templates && (
-        <div className="-mt-1 flex flex-wrap items-center gap-1.5">
+        <div className="-mt-1 grid grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-x-3">
           <span className="text-xs text-muted-foreground">Presets</span>
+          <div className="flex flex-wrap items-center gap-1.5">
           {props.templates.map((t) => (
             <button
               key={t.id}
@@ -87,6 +88,7 @@ export function Composer(props: {
               {t.label}
             </button>
           ))}
+          </div>
         </div>
       )}
 

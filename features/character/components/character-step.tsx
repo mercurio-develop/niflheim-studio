@@ -28,7 +28,8 @@ function completeOf(p: Project, cid: string) {
   const data = charOf(p, cid);
   const t = data.turnaround;
   const fresh = !!image && t?.source === image;
-  const accepted = !!image && (data.character.accepted === image || t?.source === image);
+  // Edit is optional: the version in use feeds the turnaround as soon as it is picked.
+  const accepted = !!image;
   return { image, t, fresh, accepted, complete: characterFresh(p, cid) };
 }
 
@@ -100,8 +101,8 @@ export function CharacterStep({ project, cid = "c1" }: { project: Project; cid?:
               ? [
                   { id: "edit", n: "2", title: "Edit", tone: "bg-primary" },
                   { id: "turnaround", n: "3", title: "Turnaround", tone: "bg-tone-lilac" },
-                  { id: "sheet", n: "5", title: "Sheet", tone: "bg-tone-lilac" },
-                  { id: "model", n: "6", title: "3D model", tone: "bg-tone-cyan" },
+                  { id: "sheet", n: "4", title: "Sheet", tone: "bg-tone-lilac" },
+                  { id: "model", n: "5", title: "3D model", tone: "bg-tone-cyan" },
                 ]
               : []),
           ]}
@@ -145,8 +146,7 @@ export function CharacterStep({ project, cid = "c1" }: { project: Project; cid?:
                 key={`${cid}-${c.current}`}
                 id="edit"
                 cid={cid}
-                // Open until Looks good on this version; a later edit opens it again.
-                open={!accepted || editing}
+                open={editing}
                 projectId={project.id}
                 version={version}
                 parentImage={moves.parent === null ? null : c.versions[moves.parent].image}
