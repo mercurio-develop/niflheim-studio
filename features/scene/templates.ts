@@ -4,6 +4,13 @@
 
 export const SCENE_TEMPLATES = [
   {
+    id: "fox",
+    label: "Autumn woods",
+    style: "kids3d",
+    prompt:
+      "a sunny autumn woodland: a winding leaf-covered path and a round mossy log in front, birch trees with orange leaves along both sides, soft golden hills far away",
+  },
+  {
     id: "troll",
     label: "Dark forest",
     style: "painterly",

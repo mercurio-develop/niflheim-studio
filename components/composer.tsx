@@ -28,7 +28,6 @@ export function Composer(props: {
   pending: boolean;
   error?: string | null;
   templates?: readonly { id: string; label: string; prompt: string; style: string }[]; // always-on chips: fill prompt + style
-  large?: boolean; // the home page: a taller field and bigger text, no box around it
 }) {
   const [prompt, setPrompt] = useState(props.defaults.prompt);
   const [style, setStyle] = useState(props.defaults.style);
@@ -46,6 +45,17 @@ export function Composer(props: {
         if (prompt.trim().length >= 3) props.onGenerate({ prompt: prompt.trim(), style, count });
       }}
     >
+      {/* The style first: it sets the look of everything after it (the concepts, the turnaround, the shots). */}
+      <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-x-3">
+        <span className="text-xs text-muted-foreground">Style</span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {STYLES.map((s) => (
+            <button key={s.id} type="button" aria-pressed={style === s.id} onClick={() => setStyle(s.id)} className={chip(style === s.id)}>
+              {s.label}
+            </button>
+          ))}
+        </div>
+      </div>
       <label htmlFor={props.id} className="sr-only">
         Describe your character
       </label>
@@ -53,16 +63,16 @@ export function Composer(props: {
         id={props.id}
         value={prompt}
         onChange={(e) => setPrompt(e.target.value)}
-        rows={props.large ? 3 : 2}
+        rows={2}
         placeholder="Describe your character..."
-        className={cn("resize-none text-base", props.large && "px-4 py-3 text-lg md:text-lg")}
+        className="resize-none text-base"
         onKeyDown={(e) => {
           if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) e.currentTarget.form?.requestSubmit();
         }}
       />
       {props.templates && (
         <div className="-mt-1 flex flex-wrap items-center gap-1.5">
-          <span className="text-xs text-muted-foreground">Try the app</span>
+          <span className="text-xs text-muted-foreground">Presets</span>
           {props.templates.map((t) => (
             <button
               key={t.id}
@@ -115,14 +125,6 @@ export function Composer(props: {
           {!props.reference && <span className="text-xs text-muted-foreground">optional: concepts follow its pose</span>}
         </div>
 
-        <span className="text-xs text-muted-foreground">Style</span>
-        <div className="flex flex-wrap items-center gap-1.5">
-          {STYLES.map((s) => (
-            <button key={s.id} type="button" aria-pressed={style === s.id} onClick={() => setStyle(s.id)} className={chip(style === s.id)}>
-              {s.label}
-            </button>
-          ))}
-        </div>
 
         <span className="text-xs text-muted-foreground">How many</span>
         <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label="How many concepts">

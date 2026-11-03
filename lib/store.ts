@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile, rename } from "node:fs/promises";
+import { mkdir, readdir, readFile, writeFile, rename } from "node:fs/promises";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 import type { StageCamera } from "./stage-fill";
@@ -314,12 +314,20 @@ export async function createProject(prompt: string): Promise<Project> {
   const project: Project = {
     id: randomBytes(5).toString("hex"),
     createdAt: new Date().toISOString(),
-    character: { prompt, style: "painterly", seed: Math.floor(Math.random() * 2 ** 31), concepts: [], versions: [], current: null },
+    character: { prompt, style: "kids3d", seed: Math.floor(Math.random() * 2 ** 31), concepts: [], versions: [], current: null },
     jobs: {},
   };
   await mkdir(projectDir(project.id), { recursive: true });
   await save(project);
   return project;
+}
+
+// The project the app opens on (/): the newest one nothing was made in yet, so opening the app
+// again does not pile up empty projects; else a new one with this prompt.
+export async function freshProject(prompt: string): Promise<Project> {
+  const ids = (await readdir(ROOT).catch(() => [] as string[])).filter((x) => ID.test(x));
+  const empty = (await Promise.all(ids.map(getProject))).filter((p): p is Project => !!p && !p.character.concepts.length && !p.character.versions.length && !p.cast?.length && !Object.keys(p.jobs).length);
+  return empty.sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] ?? createProject(prompt);
 }
 
 export async function getProject(id: string): Promise<Project | null> {

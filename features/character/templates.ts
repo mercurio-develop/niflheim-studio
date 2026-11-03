@@ -1,7 +1,15 @@
-// One-click characters for home and the Character step. The troll is the contest demo
-// ("The Discovery"); the cyan dragon is a kids reel. Each sets prompt and style together.
+// One-click characters for home and the Character step. The fox is the default (a 3D cartoon, the
+// first the Concept box shows); the troll is the contest demo ("The Discovery"); the cyan dragon is
+// a kids reel. Each sets prompt and style together.
 
 export const CHARACTER_TEMPLATES = [
+  {
+    id: "fox",
+    label: "Fox",
+    style: "kids3d",
+    prompt:
+      "a friendly young red fox standing upright, bright orange fur, white chest and tail tip, big green eyes, a small blue scarf, fluffy tail",
+  },
   {
     id: "troll",
     label: "Forest troll",

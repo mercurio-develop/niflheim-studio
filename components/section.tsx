@@ -6,8 +6,8 @@ import { SectionTitle } from "@/components/section-title";
 import { cn } from "@/lib/utils";
 
 // A step's section: numbered title, its line when open, a one-line summary when folded.
-// `open` is where work is due: the section opens again whenever it turns true (a job starts,
-// nothing picked yet); the user can still fold or open it by hand in between.
+// It starts open. `open` is where work is due: the section opens again whenever it turns true (a
+// job starts, nothing picked yet), but it never folds by itself: only the user folds it.
 // id: an anchor for SectionNav, which opens the section before scrolling to it.
 export function Section(props: {
   id?: string;
@@ -23,11 +23,11 @@ export function Section(props: {
   children: React.ReactNode;
 }) {
   const due = props.open ?? true;
-  const [open, setOpen] = useState(due);
+  const [open, setOpen] = useState(true);
   const [lastDue, setLastDue] = useState(due);
   if (due !== lastDue) {
     setLastDue(due);
-    setOpen(due);
+    if (due) setOpen(true);
   }
   const body = useId();
   useEffect(() => {
@@ -78,14 +78,14 @@ export function SectionFire(props: { hint?: React.ReactNode; children: React.Rea
 export const OPEN_SECTION = "nifl:open-section";
 
 // Options and experiments a step does not need for its one job: folded until asked for.
-// `open` works like Section's: it opens again whenever it turns true.
+// `open` works like Section's: it opens again whenever it turns true and never folds by itself.
 export function More(props: { label?: string; summary?: string; open?: boolean; children: React.ReactNode }) {
   const due = props.open ?? false;
   const [open, setOpen] = useState(due);
   const [lastDue, setLastDue] = useState(due);
   if (due !== lastDue) {
     setLastDue(due);
-    setOpen(due);
+    if (due) setOpen(true);
   }
   const body = useId();
   return (
