@@ -9,11 +9,10 @@ import { StageScene, useStageEdits } from "@/features/scene/components/stage-sce
 import { CameraSection } from "@/features/scene/components/camera-section";
 import { StageViewer, type StageLook } from "@/features/scene/components/stage-viewer";
 import { finishedPoses, fileUrl, urlsOf } from "@/lib/stage-context";
-import { ViewSwitch } from "@/features/scene/components/view-switch";
 import { DEFAULT_MOVE, cardAt, clampWalk, presetMove, frameCount, inside, momentsOf, placeAt, poses, tooClose, type CameraMove, type Moment, type Vec } from "@/lib/camera";
 import { saveMoments } from "../actions/moments";
 import { shotPair } from "../actions/layout";
-import { Clapperboard } from "lucide-react";
+import { Clapperboard, Compass, Eye, Map as MapIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { LoadingDots } from "@/components/loading-dots";
 import { Input } from "@/components/ui/input";
@@ -335,30 +334,90 @@ export function ShotCamera(props: { projectId: string; set: SetData | null; plac
           onLive={setLive}
         />
       </StageViewer>
-      <ViewSwitch overview={overview} onOverview={view} home="Through the lens" />
-      {/* What the stage wears, in either view: the painting, or the clay guide the keys are shot on. */}
-      <div role="group" aria-label="Show" className="absolute top-14 left-3 z-20 flex rounded-full border bg-background/80 p-0.5 text-xs backdrop-blur">
-        {(["painting", "guide"] as const).map((x) => (
+      {/* Consolidated top glass pill bar for camera view and shading */}
+      <div className="absolute top-3 left-3 z-20 flex flex-wrap items-center gap-1.5 rounded-full border bg-background/80 p-1 text-xs backdrop-blur shadow-sm">
+        {/* Camera mode group */}
+        <div className="flex items-center gap-0.5" role="radiogroup" aria-label="Camera view">
           <button
-            key={x}
             type="button"
-            aria-pressed={look === x}
-            onClick={() => setLook(x)}
-            className={cn("rounded-full px-2.5 py-1 transition-colors", look === x ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}
+            role="radio"
+            aria-checked={!overview && !free}
+            onClick={() => {
+              setPlaying(false);
+              setFree(false);
+              setOverview(false);
+            }}
+            className={cn(
+              "flex items-center gap-1 rounded-full px-2.5 py-1 font-medium transition-colors",
+              !overview && !free ? "bg-primary text-primary-foreground shadow-xs" : "text-muted-foreground hover:text-foreground"
+            )}
+            title="Through the directed camera lens"
           >
-            {x === "painting" ? "Painting" : "Guide"}
+            <Eye className="size-3.5" />
+            <span>Lens</span>
           </button>
-        ))}
+          <button
+            type="button"
+            role="radio"
+            aria-checked={overview && !free}
+            onClick={() => {
+              setPlaying(false);
+              setFree(false);
+              setOverview(true);
+            }}
+            className={cn(
+              "flex items-center gap-1 rounded-full px-2.5 py-1 font-medium transition-colors",
+              overview && !free ? "bg-primary text-primary-foreground shadow-xs" : "text-muted-foreground hover:text-foreground"
+            )}
+            title="Overview from above the set with camera path"
+          >
+            <MapIcon className="size-3.5" />
+            <span>Overview</span>
+          </button>
+          {more && (
+            <button
+              type="button"
+              role="radio"
+              aria-checked={free}
+              onClick={() => {
+                setPlaying(false);
+                setOverview(false);
+                setFree(!free);
+              }}
+              className={cn(
+                "flex items-center gap-1 rounded-full px-2.5 py-1 font-medium transition-colors",
+                free ? "bg-primary text-primary-foreground shadow-xs" : "text-muted-foreground hover:text-foreground"
+              )}
+              title="Fly camera freely to compose"
+            >
+              <Compass className="size-3.5" />
+              <span>Fly</span>
+            </button>
+          )}
+        </div>
+
+        <span className="h-3.5 w-px bg-border/70" />
+
+        {/* Shading group */}
+        <div className="flex items-center gap-0.5" role="radiogroup" aria-label="Shading style">
+          {(["painting", "guide"] as const).map((x) => (
+            <button
+              key={x}
+              type="button"
+              role="radio"
+              aria-checked={look === x}
+              onClick={() => setLook(x)}
+              className={cn(
+                "rounded-full px-2 py-0.5 font-medium transition-colors text-[11px]",
+                look === x ? "bg-primary/20 text-primary font-semibold" : "text-muted-foreground hover:text-foreground"
+              )}
+              title={x === "painting" ? "Concept painting texture" : "Clay geometry guide with grid"}
+            >
+              {x === "painting" ? "Painting" : "Clay"}
+            </button>
+          ))}
+        </div>
       </div>
-      {more && <button
-        type="button"
-        aria-pressed={free}
-        onClick={() => (setPlaying(false), setOverview(false), setFree(!free))}
-        className="absolute top-25 left-3 z-20 rounded-full border bg-background/80 px-2.5 py-1 text-xs backdrop-blur aria-pressed:border-primary aria-pressed:text-primary"
-      >
-        Fly the camera
-      </button>}
-      {inFrame && <Strip assets={props.assets} fileUrl={(f) => fileUrl(props.projectId, f)} end={end} onEnd={(e) => (setSel(null), setEnd(e))} start={poseName(endPose(0))} finish={poseName(endPose(1))} choices={ready4.map((p) => ({ id: p.id, label: p.label, src: urls(p.views).front }))} current={[endPose(0) ?? "", endPose(1) ?? ""]} onPose={setPose} />}
       {edits.error && <p className="absolute bottom-20 left-2 z-20 rounded bg-background/80 px-2 py-1 text-xs text-destructive">{edits.error}</p>}
       <CameraSection
         projectId={props.projectId}
