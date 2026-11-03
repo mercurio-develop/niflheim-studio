@@ -42,6 +42,7 @@ export function CameraSection(props: {
   const size = SIZES.find((x) => x.id === m.size);
   const preset = props.presets?.find((x) => x.id === m.preset);
   const more = props.more;
+  const [folded, setFolded] = useState(false);
 
   const first = useRef(true);
   useEffect(() => {
@@ -97,9 +98,16 @@ export function CameraSection(props: {
           {props.extra}
         </div>
       )}
+      {/* The camera's settings: a narrow panel on the right that folds to its title, so the stage
+          stays in view while you tune it. */}
       {props.ready && more && (
-        <div className="absolute top-14 right-3 z-20 max-h-[60%] w-[min(28rem,calc(100%-1.5rem))] overflow-y-auto rounded-md border bg-background/90 p-3 backdrop-blur">
-          <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-x-3 gap-y-3">
+        <div className="absolute top-14 right-3 z-20 flex max-h-[calc(100%-4.5rem)] w-[min(21rem,calc(100%-1.5rem))] flex-col overflow-hidden rounded-lg border bg-background/90 text-xs shadow-lg backdrop-blur">
+          <button type="button" aria-expanded={!folded} onClick={() => setFolded(!folded)} className="flex shrink-0 items-center gap-2 border-b px-3 py-1.5 text-left font-medium hover:bg-card/60">
+            <span className="flex-1">Camera</span>
+            <span className="font-normal text-muted-foreground">{folded ? "show" : "fold"}</span>
+          </button>
+          <div hidden={folded} className="min-h-0 overflow-y-auto p-3">
+          <div className="grid grid-cols-[4.5rem_minmax(0,1fr)] items-center gap-x-2.5 gap-y-2.5">
             {!!props.subjects && props.subjects.length > 2 && (
               <>
                 <span className="text-xs text-muted-foreground">Around</span>
@@ -218,6 +226,7 @@ export function CameraSection(props: {
                 {frames} frames at {FPS} fps
               </span>
             </div>
+          </div>
           </div>
         </div>
       )}

@@ -11,10 +11,7 @@ import { StageViewer, type StageLook } from "@/features/scene/components/stage-v
 import { finishedPoses, fileUrl, urlsOf } from "@/lib/stage-context";
 import { DEFAULT_MOVE, cardAt, clampWalk, presetMove, frameCount, inside, momentsOf, placeAt, poses, tooClose, type CameraMove, type Moment, type Vec } from "@/lib/camera";
 import { saveMoments } from "../actions/moments";
-import { shotPair } from "../actions/layout";
-import { Clapperboard, Compass, Eye, Map as MapIcon } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { LoadingDots } from "@/components/loading-dots";
+import { Compass, Eye, Map as MapIcon } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { HandleInput } from "./handle-input";
@@ -286,19 +283,6 @@ export function ShotCamera(props: { projectId: string; set: SetData | null; plac
   const posed =
     overview || free || playing ? undefined : sel !== null && moment?.camera ? { position: moment.camera.from, target: moment.camera.look, n: sel } : first ? { position: first.position, target: first.target, n: -1 - end } : undefined;
 
-  // The layout pair (actions/layout.ts shotPair): this sentence once with the keys and the clay
-  // clip, once with the move in words only. The server says what is missing; it needs today's clip.
-  const [pairing, setPairing] = useState(false);
-  const [pairError, setPairError] = useState<string | null>(null);
-  const pair = () => {
-    if (!frameCtx) return;
-    setPairing(true);
-    setPairError(null);
-    const { start, then, end } = frameCtx.beats;
-    shotPair(props.projectId, { beats: { start, then: then || undefined, end: end || undefined } })
-      .catch((e: Error) => setPairError(e.message))
-      .finally(() => setPairing(false));
-  };
   // The pose each end wears (moments, when blocked, set it on the first and last one).
   const endPose = (e: 0 | 1): string | undefined => {
     if (ms.length) return ms[e ? ms.length - 1 : 0].marks.main?.pose || undefined;
@@ -441,18 +425,11 @@ export function ShotCamera(props: { projectId: string; set: SetData | null; plac
         extra={
           frameCtx && (
             <>
-              {more && (
-                <Button variant="ghost" size="sm" disabled={pairing || frameCtx.shot.busy || frameCtx.beats.start.trim().length < 3} onClick={pair} title="Shoot this sentence twice with one seed: with the frames and the camera guide, and with the move in words only">
-                  {pairing ? <LoadingDots /> : <Clapperboard data-icon="inline-start" />}
-                  Shoot the pair
-                </Button>
-              )}
               {frameCtx.shot.missing && !frameCtx.shot.busy && (
                 <span role="status" className="flex h-8 items-center rounded-md border bg-background/80 px-2 text-xs text-muted-foreground backdrop-blur">
                   {frameCtx.shot.missing}
                 </span>
               )}
-              {pairError && <span className="text-xs text-destructive">{pairError}</span>}
             </>
           )
         }
