@@ -1,6 +1,6 @@
 import path from "node:path";
 import { homedir } from "node:os";
-import { mkdir } from "node:fs/promises";
+import { access, mkdir, rename, rm } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { runWorkflow } from "@/lib/comfy";
@@ -9,16 +9,20 @@ import { projectDir, type AssetView, type MeshColourView } from "@/lib/store";
 
 // An object in 3D from one picture of it, with the graphs the character uses: its four views
 // painted by Qwen (the front from the picture, every other angle from that front), then
-// Hunyuan3D-2 MV from the front, side and back, coloured from the views (scripts/mesh_colour.py).
+// Hunyuan3D-2 MV from the front, side and back, cleaned to the figure (scripts/mesh_clean.py), coloured from the views (scripts/mesh_colour.py).
 
 const run = promisify(execFile);
 const PYTHON = process.env.NIFL_PYTHON || path.join(homedir(), "ComfyUI", ".venv", "bin", "python");
 const COLOUR = path.join(/* turbopackIgnore: true */ process.cwd(), "scripts", "mesh_colour.py");
+const CLEAN = path.join(/* turbopackIgnore: true */ process.cwd(), "scripts", "mesh_clean.py");
 const PAD = path.join(/* turbopackIgnore: true */ process.cwd(), "scripts", "pad_square.py");
 const abs = (id: string, f: string) => path.join(projectDir(id), f);
 const rel = (id: string, f: string) => path.relative(projectDir(id), f);
 const seed = () => Math.floor(Math.random() * 2 ** 31);
 const square = (src: string, dest: string, flip = false) => run(PYTHON, ["-I", PAD, src, dest, ...(flip ? ["--flip"] : [])], { maxBuffer: 1 << 20 });
+// A cutout (RGBA) laid on pure white; pad_square then pads it with that white.
+const WHITE = "import sys\nfrom PIL import Image\nim = Image.open(sys.argv[1]).convert('RGBA')\nout = Image.new('RGBA', im.size, (255, 255, 255, 255))\nout.alpha_composite(im)\nout.convert('RGB').save(sys.argv[2])";
+const onWhite = (src: string, dest: string) => run(PYTHON, ["-I", "-c", WHITE, src, dest], { maxBuffer: 1 << 20 });
 
 export const ASSET_VIEWS: { id: AssetView; from: string }[] = [
   { id: "front", from: "from the front" },
@@ -65,29 +69,56 @@ export async function paintViews(id: string, name: string, image: string, whole:
 export type ColourViews = Partial<Record<MeshColourView, string>> & { front: string; side: string; back: string };
 
 // Vertex colours from the views (about 5 s), written next to the shape under a new name each time,
-// so a browser never shows a cached older one.
+// so a browser never shows a cached older one. Where meshFromViews left a view's cutout next to the
+// shape (cut-<view>.png: the painted view with BiRefNet's alpha), that is used instead, so the figure
+// comes from the alpha and no background lands on the mesh's edges.
 export async function colourMesh(id: string, glb: string, views: ColourViews) {
-  const out = path.join(path.dirname(abs(id, glb)), `coloured-${Date.now().toString(36)}.glb`);
+  const dir = path.dirname(abs(id, glb));
+  const out = path.join(dir, `coloured-${Date.now().toString(36)}.glb`);
+  const view = async (v: "front" | "side" | "back") => {
+    const cut = path.join(dir, `cut-${v}.png`);
+    return access(cut).then(() => cut, () => abs(id, views[v]));
+  };
   const quarter = views.threequarter ? abs(id, views.threequarter) : "-";
-  await run(PYTHON, ["-I", COLOUR, abs(id, glb), out, abs(id, views.front), abs(id, views.side), abs(id, views.back), quarter], { maxBuffer: 1 << 20 });
+  await run(PYTHON, ["-I", COLOUR, abs(id, glb), out, await view("front"), await view("side"), await view("back"), quarter], { maxBuffer: 1 << 20 });
   return rel(id, out);
 }
 
-// The shape from the front, side and back. Each view is padded to a square on its own studio grey
-// (Hunyuan3D-2 MV wants square; the painted views are 7:9) and the right is the side mirrored, then
-// Hunyuan (~50 s on the 4080) and colour. null when cancelled.
+// The shape from the front, side and back. Each view is cut out (02_cutout, BiRefNet) and laid on
+// pure white, so Hunyuan sees the figure alone and no grey studio or shadow to build walls from,
+// then padded to a square (Hunyuan3D-2 MV wants square; the painted views are 7:9); the right is
+// the side mirrored. Then Hunyuan (~50 s on the 4080), clean (~20 s: walls, specks; the result is
+// <work>/clean.glb, the shape kept and coloured again later) and colour. The cutouts (alpha) stay in the
+// work folder as cut-<view>.png. null when cancelled.
 export async function meshFromViews(id: string, views: ColourViews, dir: string, ctx: JobCtx) {
-  await ctx.progress("Preparing the views");
+  await ctx.progress("Cutting out the views");
   const work = abs(id, `${dir}/${Date.now().toString(36)}`);
   await mkdir(work, { recursive: true });
+  const cut = async (v: "front" | "side" | "back") => {
+    const [out] = await runWorkflow({ workflow: "02_cutout.api.json", onSubmit: ctx.track, images: [["1", abs(id, views[v])]], output: "6", outDir: path.join(work, `cut-${v}`) });
+    if (!out) throw new Error(`ComfyUI made no cutout of the ${v}.`);
+    const alpha = path.join(work, `cut-${v}.png`);
+    await rename(out, alpha);
+    await rm(path.dirname(out), { recursive: true, force: true });
+    const white = path.join(work, `white-${v}.png`);
+    await onWhite(alpha, white);
+    return white;
+  };
+  const cutFront = await cut("front");
+  if (!(await ctx.alive())) return null;
+  const cutSide = await cut("side");
+  if (!(await ctx.alive())) return null;
+  const cutBack = await cut("back");
+  if (!(await ctx.alive())) return null;
+  await ctx.progress("Preparing the views");
   const front = path.join(work, "front.png");
   const side = path.join(work, "left.png");
   const back = path.join(work, "back.png");
   const right = path.join(work, "right.png");
-  await square(abs(id, views.front), front);
-  await square(abs(id, views.side), side);
-  await square(abs(id, views.back), back);
-  await square(abs(id, views.side), right, true);
+  await square(cutFront, front);
+  await square(cutSide, side);
+  await square(cutBack, back);
+  await square(cutSide, right, true);
   if (!(await ctx.alive())) return null;
   await ctx.progress("Building the 3D model");
   const [glb] = await runWorkflow({
@@ -102,7 +133,11 @@ export async function meshFromViews(id: string, views: ColourViews, dir: string,
   });
   if (!glb) throw new Error("ComfyUI made no model.");
   if (!(await ctx.alive())) return null;
+  await ctx.progress("Cleaning it to the figure");
+  const clean = path.join(work, "clean.glb");
+  await run(PYTHON, ["-I", CLEAN, glb, clean], { maxBuffer: 1 << 20 });
+  if (!(await ctx.alive())) return null;
   await ctx.progress("Colouring it from the views");
-  const coloured = await colourMesh(id, rel(id, glb), views);
-  return { glb: rel(id, glb), coloured };
+  const coloured = await colourMesh(id, rel(id, clean), views);
+  return { glb: rel(id, clean), coloured };
 }
