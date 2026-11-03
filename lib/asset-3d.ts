@@ -9,11 +9,12 @@ import { projectDir, type AssetView, type MeshColourView } from "@/lib/store";
 
 // An object in 3D from one picture of it, with the graphs the character uses: its four views
 // painted by Qwen (the front from the picture, every other angle from that front), then
-// Hunyuan3D-2 MV from the front, side and back, coloured from the views (scripts/mesh_colour.py).
+// Hunyuan3D-2 MV from the front, side and back, cleaned to the figure (scripts/mesh_clean.py), coloured from the views (scripts/mesh_colour.py).
 
 const run = promisify(execFile);
 const PYTHON = process.env.NIFL_PYTHON || path.join(homedir(), "ComfyUI", ".venv", "bin", "python");
 const COLOUR = path.join(/* turbopackIgnore: true */ process.cwd(), "scripts", "mesh_colour.py");
+const CLEAN = path.join(/* turbopackIgnore: true */ process.cwd(), "scripts", "mesh_clean.py");
 const PAD = path.join(/* turbopackIgnore: true */ process.cwd(), "scripts", "pad_square.py");
 const abs = (id: string, f: string) => path.join(projectDir(id), f);
 const rel = (id: string, f: string) => path.relative(projectDir(id), f);
@@ -79,7 +80,8 @@ export async function colourMesh(id: string, glb: string, views: ColourViews) {
 // The shape from the front, side and back. Each view is cut out (02_cutout, BiRefNet) and laid on
 // pure white, so Hunyuan sees the figure alone and no grey studio or shadow to build walls from,
 // then padded to a square (Hunyuan3D-2 MV wants square; the painted views are 7:9); the right is
-// the side mirrored. Then Hunyuan (~50 s on the 4080) and colour. The cutouts (alpha) stay in the
+// the side mirrored. Then Hunyuan (~50 s on the 4080), clean (~20 s: walls, specks; the result is
+// <work>/clean.glb, the shape kept and coloured again later) and colour. The cutouts (alpha) stay in the
 // work folder as cut-<view>.png. null when cancelled.
 export async function meshFromViews(id: string, views: ColourViews, dir: string, ctx: JobCtx) {
   await ctx.progress("Cutting out the views");
@@ -124,7 +126,11 @@ export async function meshFromViews(id: string, views: ColourViews, dir: string,
   });
   if (!glb) throw new Error("ComfyUI made no model.");
   if (!(await ctx.alive())) return null;
+  await ctx.progress("Cleaning it to the figure");
+  const clean = path.join(work, "clean.glb");
+  await run(PYTHON, ["-I", CLEAN, glb, clean], { maxBuffer: 1 << 20 });
+  if (!(await ctx.alive())) return null;
   await ctx.progress("Colouring it from the views");
-  const coloured = await colourMesh(id, rel(id, glb), views);
-  return { glb: rel(id, glb), coloured };
+  const coloured = await colourMesh(id, rel(id, clean), views);
+  return { glb: rel(id, clean), coloured };
 }
