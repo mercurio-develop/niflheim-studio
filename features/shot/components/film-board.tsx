@@ -94,9 +94,9 @@ export function FilmBoard(props: { projectId: string; version: string; locked?: 
 
   return (
     <div aria-label="Film board" className="overflow-x-auto rounded-lg border">
-      <div role="table" className="grid min-w-[22rem] grid-cols-[minmax(4.5rem,6rem)_repeat(3,minmax(0,1fr))] sm:grid-cols-[minmax(4.5rem,8rem)_repeat(3,minmax(0,1fr))] text-xs">
+      <div role="table" className="grid min-w-[20rem] grid-cols-[minmax(4rem,6rem)_repeat(3,minmax(0,1fr))] text-xs">
         <div role="row" className="contents">
-          <span role="columnheader" className="border-b px-2 py-1.5 font-mono text-muted-foreground">Shot</span>
+          <span role="columnheader" className="border-b px-2 py-1 font-mono text-muted-foreground">Shot</span>
           {COLUMNS.map((c) => {
             const todo = rows.filter((s) => runs(c.id, s));
             return (
@@ -111,7 +111,7 @@ export function FilmBoard(props: { projectId: string; version: string; locked?: 
         </div>
         {rows.map((s) => (
           <div key={s.id} role="row" className="contents">
-            <button type="button" role="rowheader" disabled={busy} onClick={() => void selectShot(props.projectId, s.id).then(router.refresh, () => {})} className="truncate border-b px-2 py-1.5 text-left text-foreground hover:bg-muted disabled:cursor-default">
+            <button type="button" role="rowheader" disabled={busy} onClick={() => void selectShot(props.projectId, s.id).then(router.refresh, () => {})} className="truncate border-b px-2 py-1 text-left text-foreground hover:bg-muted disabled:cursor-default font-medium">
               {s.name}
             </button>
             {COLUMNS.map((c) => {
@@ -122,9 +122,9 @@ export function FilmBoard(props: { projectId: string; version: string; locked?: 
               const newest = takes.filter((t) => !t.draft).at(-1)?.i;
               const open = (take: number) => setViewing({ shot: s.id, take });
               return (
-                <div key={c.id} role="cell" aria-label={`${s.name} ${c.label}: ${GLYPH[g].label}`} className={cn("flex min-w-0 items-center gap-1.5 overflow-hidden border-b border-l px-2 py-1.5", g === "choose" && "cursor-pointer hover:bg-muted")} onClick={g === "choose" && newest !== undefined ? () => open(newest) : undefined}>
+                <div key={c.id} role="cell" aria-label={`${s.name} ${c.label}: ${GLYPH[g].label}`} className={cn("flex min-w-0 items-center gap-1.5 overflow-hidden border-b border-l px-2 py-1", g === "choose" && "cursor-pointer hover:bg-muted")} onClick={g === "choose" && newest !== undefined ? () => open(newest) : undefined}>
                   <span title={GLYPH[g].label} className="flex shrink-0 items-center">{GLYPH[g].icon}</span>
-                  <span className="shrink-0 font-mono text-muted-foreground">{count}</span>
+                  <span className="shrink-0 font-mono text-[11px] text-muted-foreground">{count}</span>
                   <span className="flex min-w-0 gap-1 max-sm:[&>*:nth-child(n+2)]:hidden">
                     {thumbs.map((t, k) => (
                       <Thumb key={k} src={t.img && file(t.img)} video={t.video && file(t.video)} onClick={t.i >= 0 && s.takes.length ? () => open(t.i) : undefined} />
@@ -156,7 +156,7 @@ export function FilmBoard(props: { projectId: string; version: string; locked?: 
 // A take's strip shows its first frame (frames 0 .. 120 side by side, cropped to the left); an
 // older take without one shows the video's first frame.
 function Thumb(props: { src: string | null; video: string | null; onClick?: () => void }) {
-  const cls = "h-5 w-8 shrink-0 rounded-sm border object-cover object-left sm:h-8 sm:w-14";
+  const cls = "h-5 w-8 shrink-0 rounded-sm border object-cover object-left sm:h-6 sm:w-11";
   const media = props.src ? <FadeImage src={props.src} alt="" className={cls} /> : props.video ? <video src={props.video} muted playsInline preload="metadata" className={cls} /> : null;
   if (!props.onClick) return media;
   return (
