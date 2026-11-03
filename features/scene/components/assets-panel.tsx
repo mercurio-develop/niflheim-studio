@@ -53,6 +53,12 @@ export function AssetsPanel(props: {
   const file = (f: string) => `/api/files/${props.projectId}/${f}`;
   const run = (fn: () => Promise<unknown>) => start(() => fn().then(() => setError(null), (e: Error) => setError(e.message)));
   const picked = props.assets.find((a) => a.id === props.picked);
+  // Stage props (objects) are the stage's own, apart from the cast standing on it; the character's
+  // own props live on its sheet (Person), not here.
+  const groups = [
+    { id: "props", label: "Stage props", assets: props.assets.filter((a) => a.kind !== "character") },
+    { id: "cast", label: "Cast on the stage", assets: props.assets.filter((a) => a.kind === "character") },
+  ].filter((g) => g.assets.length);
 
   const make = () =>
     run(async () => {
@@ -141,9 +147,11 @@ export function AssetsPanel(props: {
         </Button>
       </div>
 
-      {props.assets.length > 0 && (
-        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {props.assets.map((a) => {
+      {groups.map((g) => (
+        <section key={g.id} aria-label={g.label} className="flex flex-col gap-2">
+          <h3 className="text-xs font-medium text-muted-foreground">{g.label}</h3>
+          <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {g.assets.map((a) => {
             const job = props.jobs[`scene-asset:${a.id}`];
             const running = job?.status === "running";
             const failed = job?.status === "error";
@@ -211,8 +219,9 @@ export function AssetsPanel(props: {
               </li>
             );
           })}
-        </ul>
-      )}
+          </ul>
+        </section>
+      ))}
 
       {props.assets.map((a) => (a.id === editing && a.image ? <AssetEditor key={a.id} projectId={props.projectId} asset={a} job={props.jobs[`scene-asset-edit:${a.id}`]} onClose={() => setEditing(null)} /> : null))}
 
