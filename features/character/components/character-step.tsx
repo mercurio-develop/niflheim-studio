@@ -5,6 +5,7 @@ import { TurnaroundSections } from "@/features/turnaround/components/turnaround-
 import { SectionNav } from "@/components/section-nav";
 import { JobPoller } from "@/features/wizard/components/job-poller";
 import { NextBar } from "@/features/wizard/components/next-bar";
+import { FadeImage } from "@/components/fade-image";
 import { finishCharacter } from "../actions/character";
 import { ConceptSection } from "./concept-section";
 import { Editor } from "./editor";
@@ -82,6 +83,10 @@ export function CharacterStep({ project, cid = "c1" }: { project: Project; cid?:
   // Why Next is off, in words: Edit is still the work, the turnaround belongs to another version,
   // a view or the sheet is missing, or a job of this step is still running.
   // A picked concept is enough to go on; the turnaround and the sheet are optional.
+  // The props this character owns: the things they wear or carry, painted on their own for the
+  // sheet. They go with the character into every shot, never into Place's objects.
+  const owner = cards.find((x) => x.id === cid) ?? cards[0];
+  const owned = (data.sheet?.cells ?? []).filter((x) => x.kind === "item" && (x.cutout ?? x.image));
   const hint = !v1 ? undefined : ownJob ? `Wait: ${ownJob.detail ?? "a job is running"}` : undefined;
 
   return (
@@ -174,6 +179,24 @@ export function CharacterStep({ project, cid = "c1" }: { project: Project; cid?:
               sheet={data.sheet ?? null}
               jobs={jobs}
             />
+          )}
+
+          {owned.length > 0 && (
+            <div id="props" className="nifl-enter flex flex-col gap-2" style={{ "--i": 3 } as React.CSSProperties}>
+              <div className="flex flex-col gap-0.5">
+                <h2 className="text-sm font-semibold">{owner.name}&apos;s props</h2>
+                <p className="text-xs text-muted-foreground">They go with {owner.name} into every shot, not onto the stage. A prop for the stage is made in Place.</p>
+              </div>
+              <ul className="flex flex-wrap gap-3">
+                {owned.map((x) => (
+                  <li key={x.id} className="flex w-24 flex-col gap-1">
+                    <FadeImage src={`/api/files/${project.id}/${x.cutout ?? x.image}`} alt={x.label} className="aspect-square w-full rounded border bg-muted object-contain" />
+                    <span className="truncate text-xs" title={`${x.label} · ${owner.name}`}>{x.label}</span>
+                    <span className="truncate font-mono text-xs text-muted-foreground">{owner.name}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
         </div>
 

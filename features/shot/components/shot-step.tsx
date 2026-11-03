@@ -433,6 +433,10 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
 
   const chainView = useChain();
 
+  // The shelf's split: the character's own props (made from its sheet's items, or put on this shot's
+  // sheet) under them; the rest of the objects standing on the stage under stage props.
+  const carried = [...new Set([...pick.props, ...(camera?.assets ?? []).filter((a) => a.kind !== "character" && a.from === "character").map((a) => a.id)])];
+
   return (
     <>
       <JobPoller running={running || props.keysRunning} />
@@ -484,7 +488,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
         </div>
 
         <aside aria-label="Takes" className="flex min-w-0 flex-col gap-4">
-        <AssetShelf items={inShot} assets={camera?.assets ?? []} carried={pick.props} mainImage={props.faceRef ?? props.sheet} fileUrl={file} onCast={setInShotAction} locked={locked || running} />
+        <AssetShelf items={inShot} assets={camera?.assets ?? []} carried={carried} mainImage={props.faceRef ?? props.sheet} fileUrl={file} onCast={setInShotAction} locked={locked || running} />
         <TakesRail
           projectId={props.projectId}
           takes={takes}
