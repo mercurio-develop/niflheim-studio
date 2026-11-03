@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, useSyncExternalStore, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { KeyCapture } from "@/features/scene/components/key-capture";
 import { saveCamera } from "@/features/scene/actions/camera";
 import { Link2, Link2Off } from "lucide-react";
@@ -15,7 +15,7 @@ import { savedOff } from "../actions/shot";
 import { saveMoments } from "../actions/moments";
 import { ClayClip } from "./clay-clip";
 import { KeyStrip } from "./key-strip";
-import { useLiveMove } from "../live-move";
+import { liveMove } from "../live-move";
 
 // The active shot's keyframes, made here from the Scene's stage, placement and camera move (moved
 // from Scene, decision 0010): the stage is captured off screen at each key pose and painted.
@@ -24,9 +24,7 @@ export function ShotKeyframes(props: { projectId: string; set: SetData | null; p
   const fill = s?.stage && s.stage.image === s.image ? s.stage.fill : undefined;
   const cam = fill?.camera;
   const at = props.placement?.at;
-  // The viewer's move as it is now (live-move.ts), else the saved one.
-  const live = useLiveMove(props.projectId);
-  const move = live ?? props.camera ?? DEFAULT_MOVE;
+  const move = props.camera ?? DEFAULT_MOVE;
   const path = useMemo(
     () => (cam?.floor && at && props.placement ? poses(cam, { at, height: props.placement.height, turn: props.placement.turn }, move, props.assets) : null),
     [cam, at, props.placement, move, props.assets],
@@ -37,14 +35,20 @@ export function ShotKeyframes(props: { projectId: string; set: SetData | null; p
   const urls = (c: Partial<Record<string, string>>) => Object.fromEntries(Object.entries(c).map(([v, f]) => [v, `/api/files/${props.projectId}/${f}`]));
   const cards = props.poses.map((p) => ({ id: p.id, cutouts: urls(p.cutouts) }));
   const key = sceneKeyFrom(move, at, props.placement.height, fill.mesh, props.placement.turn, props.blocks, props.assets, props.placement.source, !props.noMain);
-  // The stage at frame f of the move: the camera, the character's pose and turn, every object's spot
-  // (with key moments, the moment's).
-  const poseAt = (f: number) => ({
-    ...path[f],
-    card: cardAt(move, f, urls(props.placement!.cutouts), cards),
-    turn: placeAt(move, "main", { at, turn: props.placement!.turn }, f).turn,
-    assets: props.assets.map((a) => (a.at ? { ...a, ...(({ at, turn }) => ({ at, turn }))(placeAt(move, a.id, { at: a.at, turn: a.turn }, f)) } : a)),
-  });
+  // The stage at each key and each clay frame of a move: the camera, the character's pose and turn,
+  // every object's spot (with key moments, the moment's). Built when a capture starts, from the
+  // viewer's move as it is then (live-move.ts), not on every render.
+  const placement = props.placement;
+  const stageFor = (m: CameraMove) => {
+    const ps = poses(cam, { at, height: placement.height, turn: placement.turn }, m, props.assets);
+    const poseAt = (f: number) => ({
+      ...ps[f],
+      card: cardAt(m, f, urls(placement.cutouts), cards),
+      turn: placeAt(m, "main", { at, turn: placement.turn }, f).turn,
+      assets: props.assets.map((a) => (a.at ? { ...a, ...(({ at, turn }) => ({ at, turn }))(placeAt(m, a.id, { at: a.at, turn: a.turn }, f)) } : a)),
+    });
+    return { keys: keyFrames(m).map(poseAt), clay: Array.from({ length: frameCount(m.seconds) }, (_, f) => poseAt(Math.min(f, ps.length - 1))) };
+  };
   // The key strip's + and x: the keys become the move's moments at those frames, a new one with the
   // camera and everyone where the move has them there (lib/camera.ts keyFrames takes them from it).
   const setKeys = (frames: number[]) => {
@@ -73,7 +77,7 @@ export function ShotKeyframes(props: { projectId: string; set: SetData | null; p
   };
   return (
     <div className="flex flex-col gap-3">
-      <ShotCapturer projectId={props.projectId} move={move} base={base} keys={keyFrames(move).map(poseAt)} clay={Array.from({ length: frameCount(move.seconds) }, (_, f) => poseAt(Math.min(f, path.length - 1)))} keysCurrent={!!props.keyframes && props.keyframes.key === key && props.keyframes.raw.length > 0 && (props.keyframes.full ?? props.keyframes.frames.at(-1)) === frameCount(move.seconds) - 1} clayCurrent={props.layout?.key === key && props.layout.frames === frameCount(move.seconds)} />
+      <ShotCapturer projectId={props.projectId} move={move} base={base} stageFor={stageFor} keysCurrent={!!props.keyframes && props.keyframes.key === key && props.keyframes.raw.length > 0 && (props.keyframes.full ?? props.keyframes.frames.at(-1)) === frameCount(move.seconds) - 1} clayCurrent={props.layout?.key === key && props.layout.frames === frameCount(move.seconds)} />
       {props.continuity && <Continue projectId={props.projectId} {...props.continuity} busy={props.job?.status === "running"} />}
       <KeyStrip
         projectId={props.projectId}
@@ -103,19 +107,25 @@ const heard = new Set<() => void>();
 const listen = (f: () => void) => (heard.add(f), () => void heard.delete(f));
 export const useCanCapture = () => useSyncExternalStore(listen, () => !!capturer, () => false);
 
-function ShotCapturer(props: { projectId: string; move: CameraMove; base: Omit<React.ComponentProps<typeof KeyCapture>, "projectId" | "poses" | "onDone" | "onError" | "clay" | "onFrame">; keys: React.ComponentProps<typeof KeyCapture>["poses"]; clay: React.ComponentProps<typeof KeyCapture>["poses"]; keysCurrent: boolean; clayCurrent: boolean }) {
-  const [job, setJob] = useState<{ what: "keys" | "clay"; off: string[]; resolve: (b: Blob[]) => void; reject: (e: Error) => void } | null>(null);
+type CapturePoses = React.ComponentProps<typeof KeyCapture>["poses"];
+function ShotCapturer(props: { projectId: string; move: CameraMove; base: Omit<React.ComponentProps<typeof KeyCapture>, "projectId" | "poses" | "onDone" | "onError" | "clay" | "onFrame">; stageFor: (m: CameraMove) => { keys: CapturePoses; clay: CapturePoses }; keysCurrent: boolean; clayCurrent: boolean }) {
+  const [job, setJob] = useState<{ what: "keys" | "clay"; off: string[]; poses: CapturePoses; resolve: (b: Blob[]) => void; reject: (e: Error) => void } | null>(null);
   const { projectId, move } = props;
+  const stageFor = useRef(props.stageFor);
+  useEffect(() => void (stageFor.current = props.stageFor));
   useEffect(() => {
     capturer = {
       keysCurrent: props.keysCurrent,
       clayCurrent: props.clayCurrent,
       capture: async (what) => {
-        // Saved first, so the server keys the same frames as the browser draws.
-        if (what === "keys") await saveCamera(projectId, move);
+        // The viewer's move as it is now, else the saved one; saved first, so the server keys the
+        // same frames as the browser draws.
+        const m = liveMove(projectId) ?? move;
+        if (what === "keys") await saveCamera(projectId, m);
         // Who is off as saved: a toggle just before Shoot is saved but not yet in these props.
         const off = await savedOff(projectId);
-        return new Promise((resolve, reject) => setJob({ what, off, resolve, reject }));
+        const stage = stageFor.current(m);
+        return new Promise((resolve, reject) => setJob({ what, off, poses: what === "clay" ? stage.clay : stage.keys, resolve, reject }));
       },
     };
     heard.forEach((f) => f());
@@ -127,7 +137,7 @@ function ShotCapturer(props: { projectId: string; move: CameraMove; base: Omit<R
   if (!job) return null;
   const end = () => setJob(null);
   const on = (a: SceneAsset) => !job.off.includes(a.id);
-  const poses = (job.what === "clay" ? props.clay : props.keys).map((p) => (p.assets ? { ...p, assets: p.assets.filter(on) } : p));
+  const poses = job.poses.map((p) => (p.assets ? { ...p, assets: p.assets.filter(on) } : p));
   return <KeyCapture {...props.base} noMain={props.base.noMain || job.off.includes("main")} assets={props.base.assets.filter(on)} projectId={props.projectId} poses={poses} clay={job.what === "clay"} onDone={(b) => (end(), job.resolve(b))} onError={(m) => (end(), job.reject(new Error(m)))} />;
 }
 
