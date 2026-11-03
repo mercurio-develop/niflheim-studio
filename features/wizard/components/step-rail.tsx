@@ -14,6 +14,14 @@ export function StepRail(props: { projectId: string; active: StepSlug; states: P
   // clicking it looked like nothing happened (05_submit Chrome test).
   const locked = (i: number) => i > at && i > 0 && props.states[STEPS[i - 1].slug] !== "done";
   return (
+    <>
+    {/* The NIFLheim lockup over the timeline on every step (the header bar keeps only the Comfy
+        badge); it links home. The jpeg's dark field is the page background: lighten blends it (on the img
+        itself: an animated wrapper isolates it and the field showed as a box). */}
+    <Link href="/" aria-label="NIFLheim Studio, home" className="mx-auto -mb-2 block w-full max-w-[11rem]">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/brand/niflheim-logo.jpg" alt="" className="nifl-enter w-full mix-blend-lighten" />
+    </Link>
     <nav aria-label="Steps" className="nifl-enter -mx-4 -mt-3 overflow-x-auto px-4 pt-6 pb-2">
       <ol className="relative flex items-start">
         <div aria-hidden className="absolute top-[1.125rem] h-0.5 rounded-full bg-border" style={{ left: `${inset}%`, right: `${inset}%` }} />
@@ -64,5 +72,6 @@ export function StepRail(props: { projectId: string; active: StepSlug; states: P
         })}
       </ol>
     </nav>
+    </>
   );
 }

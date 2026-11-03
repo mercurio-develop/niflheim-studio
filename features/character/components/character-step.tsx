@@ -108,10 +108,6 @@ export function CharacterStep({ project, cid = "c1" }: { project: Project; cid?:
           ]}
         />
         <div className="flex min-w-0 flex-col gap-10">
-          {/* The lockup the front page showed before the app opened straight on Character (20e3914).
-              The jpeg's dark field is the page background; lighten keeps its noise from showing as a box. */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/brand/niflheim-logo.jpg" alt="NIFLheim Studio" className="nifl-enter mx-auto -mb-4 w-full max-w-xs mix-blend-lighten" />
           <div className="nifl-enter flex flex-col gap-1">
             <span className="font-mono text-xs text-muted-foreground">01 · Character</span>
             <h1 className="text-2xl font-semibold tracking-tight">Make your characters</h1>
