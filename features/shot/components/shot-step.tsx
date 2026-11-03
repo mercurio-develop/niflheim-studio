@@ -526,9 +526,9 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
       )}
       <ShotTabs pane={pane} onPane={setPane} counts={{ shots: props.shots.length, takes: takes.length }} />
       {/* Three panes: the shots on the left, the stage in the centre, the takes on the right. Both rails stay put and scroll on their own,
-          between the sticky header (49 px: top-4 left their top under it) and the footer and next bar (100 px). */}
+          above the footer and the next bar (100 px). */}
       <div className="grid flex-1 items-start gap-6 px-4 py-6 lg:grid-cols-[18rem_minmax(0,1fr)_22rem] xl:grid-cols-[20rem_minmax(0,1fr)_24rem] xl:gap-8 xl:px-6">
-        <aside aria-label="Shots" {...paneProps("shots", pane, "nifl-enter flex min-w-0 flex-col gap-3 lg:sticky lg:top-[4.25rem] lg:max-h-[calc(100dvh-11.5rem)] lg:overflow-y-auto")}>
+        <aside aria-label="Shots" {...paneProps("shots", pane, "nifl-enter flex min-w-0 flex-col gap-3 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-8.25rem)] lg:overflow-y-auto")}>
           <span className="font-mono text-xs text-muted-foreground">Shots · {props.shots.length}</span>
           <ShotList projectId={props.projectId} shots={props.shots} joins={props.joins} locked={running} hasTake={takes.length > 0} empty={props.shots.length === 1 && !props.shot?.action && !takes.length && !props.shot?.line} version={`${props.move}|${inShot.filter((x) => x.on).map((x) => x.id)}|${says.who}`} onPlay={replay} />
           <MakeAll projectId={props.projectId} busy={running || props.keysRunning} />
@@ -766,7 +766,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
         </div>
         </section>
 
-        <aside aria-label="Takes and Assets" {...paneProps("takes", pane, "flex min-w-0 flex-col gap-4 lg:sticky lg:top-[4.25rem] lg:max-h-[calc(100dvh-11.5rem)] lg:overflow-y-auto")}>
+        <aside aria-label="Takes and Assets" {...paneProps("takes", pane, "flex min-w-0 flex-col gap-4 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-8.25rem)] lg:overflow-y-auto")}>
           <div className="flex items-center justify-between gap-2 border-b pb-2">
             <div className="flex items-center gap-1 rounded-full border bg-card/60 p-1 text-xs" role="tablist" aria-label="Right sidebar views">
               <button

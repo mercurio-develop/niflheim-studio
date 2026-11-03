@@ -15,10 +15,10 @@ export function StepRail(props: { projectId: string; active: StepSlug; states: P
   const locked = (i: number) => i > at && i > 0 && props.states[STEPS[i - 1].slug] !== "done";
   return (
     <>
-    {/* The NIFLheim lockup over the timeline on every step (the header bar keeps only the Comfy
-        badge); it links home. The jpeg's dark field is the page background: lighten blends it (on the img
+    {/* The NIFLheim lockup over the timeline on every step (there is no header bar; the Comfy
+        badge floats top right, app/p/[id]/layout.tsx); it links home. The jpeg's dark field is the page background: lighten blends it (on the img
         itself: an animated wrapper isolates it and the field showed as a box). */}
-    <Link href="/" aria-label="NIFLheim Studio, home" className="mx-auto -mb-2 block w-full max-w-[11rem]">
+    <Link href="/" aria-label="NIFLheim Studio, home" className="mx-auto -mb-4 block w-full max-w-sm">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src="/brand/niflheim-logo.jpg" alt="" className="nifl-enter w-full mix-blend-lighten" />
     </Link>
