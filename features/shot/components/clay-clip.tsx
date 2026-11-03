@@ -16,7 +16,7 @@ export function ClayClip(props: { projectId: string; layout: LayoutClip | null; 
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm">Camera guide (grey)</span>
         <span className="text-xs text-muted-foreground">
-          {props.layout ? (props.current ? `${props.layout.frames} frames · up to date` : "the move or the stage changed since it was drawn") : "drawn by Shot for Camera move takes"}
+          {props.layout ? (props.current ? `${props.layout.source === "upload" ? "imported · " : ""}${props.layout.frames} frames · up to date` : props.layout.source === "upload" ? "imported, shorter than the shot now" : "the move or the stage changed since it was drawn") : "drawn by Shot for Camera move takes"}
         </span>
       </div>
       {props.layout && <video src={file(props.layout.clip)} controls loop muted playsInline preload="metadata" className="aspect-[768/448] w-full max-w-md rounded-md border bg-black" />}

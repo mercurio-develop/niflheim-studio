@@ -109,7 +109,7 @@ export function CharacterStep({ project, cid = "c1" }: { project: Project; cid?:
         />
         <div className="flex min-w-0 flex-col gap-10">
           <div className="nifl-enter flex flex-col gap-1">
-            <span className="font-mono text-xs text-muted-foreground">01 · Person</span>
+            <span className="font-mono text-xs text-muted-foreground">01 · Character</span>
             <h1 className="text-2xl font-semibold tracking-tight">Make your characters</h1>
           </div>
 
@@ -185,7 +185,7 @@ export function CharacterStep({ project, cid = "c1" }: { project: Project; cid?:
             <div id="props" className="nifl-enter flex flex-col gap-2" style={{ "--i": 3 } as React.CSSProperties}>
               <div className="flex flex-col gap-0.5">
                 <h2 className="text-sm font-semibold">{owner.name}&apos;s props</h2>
-                <p className="text-xs text-muted-foreground">They go with {owner.name} into every shot, not onto the stage. A prop for the stage is made in Place.</p>
+                <p className="text-xs text-muted-foreground">They go with {owner.name} into every shot, not onto the stage. A prop for the stage is made in Scene.</p>
               </div>
               <ul className="flex flex-wrap gap-3">
                 {owned.map((x) => (
@@ -204,7 +204,7 @@ export function CharacterStep({ project, cid = "c1" }: { project: Project; cid?:
       </div>
       <NextBar
         summary={!v1 ? `Pick a concept for ${cards[0].name} to continue` : <><span className="font-mono text-xs">v{c1.current! + 1}</span> · {v1.label}{complete ? " · every side and the sheet" : ""}</>}
-        next={{ label: "Place", disabled: !v1 || !!ownJob, hint, onNext: finishCharacter.bind(null, project.id, "c1", cards[0].proposed ? cards[0].name : undefined) }}
+        next={{ label: "Scene", disabled: !v1 || !!ownJob, hint, onNext: finishCharacter.bind(null, project.id, "c1", cards[0].proposed ? cards[0].name : undefined) }}
       />
     </>
   );

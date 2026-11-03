@@ -43,7 +43,7 @@ const GLYPH: Record<Glyph, { label: string; icon: React.ReactNode }> = {
 };
 const COLUMNS: { id: Column; label: string; title: string }[] = [
   { id: "keys", label: "Key 1", title: "Paint the frames of every shot that says what happens" },
-  { id: "take", label: "Take", title: "Shoot 2 takes of every shot that says what happens" },
+  { id: "take", label: "Take", title: "Make 2 takes of every shot that says what happens" },
   { id: "pick", label: "Chosen", title: "Keep the steadiest take of every shot with takes and none chosen yet" },
 ];
 
@@ -93,7 +93,7 @@ export function FilmBoard(props: { projectId: string; version: string; locked?: 
   const shown = viewing && rows.find((s) => s.id === viewing.shot);
 
   return (
-    <div aria-label="Film board" className="overflow-x-auto rounded-lg border">
+    <div aria-label="Shot board" className="overflow-x-auto rounded-lg border">
       <div role="table" className="grid min-w-[20rem] grid-cols-[minmax(4rem,6rem)_repeat(3,minmax(0,1fr))] text-xs">
         <div role="row" className="contents">
           <span role="columnheader" className="border-b px-2 py-1 font-mono text-muted-foreground">Shot</span>
@@ -210,12 +210,12 @@ function TakeChooser(props: { projectId: string; shot: BoardShot; take: number; 
           <X />
         </Button>
       </div>
-      <video key={t.video} src={props.file(t.video)} controls autoPlay loop playsInline className="min-h-0 w-full flex-1 rounded-md object-contain" />
+      <video key={t.video} src={props.file(t.video)} controls loop playsInline className="min-h-0 w-full flex-1 rounded-md object-contain" />
       <div className="flex flex-wrap items-center justify-center gap-2">
         <Button size="sm" variant="outline" disabled={n < 2} onClick={() => onTake((take - 1 + n) % n)} aria-label="Previous take">
           <ChevronLeft />
         </Button>
-        <Button size="sm" disabled={!can} onClick={choose} title={t.draft ? "A draft is not chosen: shoot it full first" : props.locked ? "Wait for the run to finish" : undefined}>
+        <Button size="sm" disabled={!can} onClick={choose} title={t.draft ? "A draft is not chosen: make it full first" : props.locked ? "Wait for the run to finish" : undefined}>
           {pending ? <LoadingDots /> : <Check data-icon="inline-start" />}
           {chosen ? "Chosen" : "Choose"}
         </Button>

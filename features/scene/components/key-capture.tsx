@@ -40,7 +40,7 @@ export function KeyCapture(props: {
   poses: (StagePose & { turn?: number; assets?: SceneAsset[] })[]; // a key moment's turn and object spots, when it has them
   onDone: (pngs: Blob[]) => void;
   onError: (message: string) => void;
-  clay?: boolean; // the Layout-to-Render clay clip: grey guide look, no grid, a grey card, every frame
+  clay?: boolean; // the Layout-to-Render clay clip: grey guide look, no grid, every frame, set and props only (no character: LayoutClip.bare)
   onFrame?: (n: number) => void;
 }) {
   const [i, setI] = useState(0);
@@ -74,10 +74,10 @@ export function KeyCapture(props: {
         <StageScene
           projectId={props.projectId}
           blocks={props.blocks}
-          assets={props.poses[i].assets ?? props.assets}
+          assets={props.clay ? (props.poses[i].assets ?? props.assets).filter((a) => a.kind !== "character") : (props.poses[i].assets ?? props.assets)}
           wait
           clay={props.clay}
-          main={props.noMain ? null : { cutouts: (props.poses[i].card as typeof props.cutouts | undefined) ?? props.cutouts, at: props.poses[i].at ?? props.at, height: props.height, turn: props.poses[i].turn ?? props.turn }}
+          main={props.noMain || props.clay ? null : { cutouts: (props.poses[i].card as typeof props.cutouts | undefined) ?? props.cutouts, at: props.poses[i].at ?? props.at, height: props.height, turn: props.poses[i].turn ?? props.turn }}
         />
       </StageViewer>
     </div>

@@ -5,6 +5,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { Line, PivotControls } from "@react-three/drei";
 import * as THREE from "three";
 import { FPS, type Pose, type Vec } from "@/lib/camera";
+import { usePerFrame } from "./per-frame";
 
 const OK = new THREE.Color("#5eead4");
 const OUT = new THREE.Color("#f87171");
@@ -127,6 +128,7 @@ export function CameraPath(props: {
 // screen at any distance (small: at 90 px they buried a 0.55 m fox). flat: along the ground only (a
 // walk stays on the floor).
 function Handle(props: { at: THREE.Vector3; flat?: boolean; onDrag: (p: THREE.Vector3) => void }) {
+  const onDrag = usePerFrame(props.onDrag);
   return (
     <PivotControls
       matrix={new THREE.Matrix4().makeTranslation(props.at)}
@@ -138,7 +140,7 @@ function Handle(props: { at: THREE.Vector3; flat?: boolean; onDrag: (p: THREE.Ve
       fixed
       scale={props.flat ? 40 : 48}
       lineWidth={3}
-      onDrag={(_l, _dl, w) => props.onDrag(new THREE.Vector3().setFromMatrixPosition(w))}
+      onDrag={(_l, _dl, w) => onDrag(new THREE.Vector3().setFromMatrixPosition(w))}
     />
   );
 }

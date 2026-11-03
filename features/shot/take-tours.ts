@@ -27,7 +27,7 @@ const END: TourScript = [
 ];
 
 const SHEET: TourScript = [
-  { target: "step-sheet", title: "The character's sheet", body: "Faces, props and every side of the character on one picture. A character take holds them to it, so they stay the same person. It is made on Person, in the Sheet section." },
+  { target: "step-sheet", title: "The character's sheet", body: "Faces, props and every side of the character on one picture. A character take holds them to it, so they stay the same person. It is made on Character, in the Sheet section." },
 ];
 
 const KEY_CHARACTER: TourScript = [
@@ -39,7 +39,7 @@ const TAKE: TourScript = [
   { target: "what-happens", title: "What happens", body: "One sentence of what they do. @ names someone or something on the stage." },
   { target: "who", title: "Who and what they say", body: "Who is in the shot, the size, the camera and Says: a line they speak, voiced in the take." },
   { target: "shoot-bar", title: "How many takes", body: "Each take is a new try with the same setup. Draft makes a quick small one to check the move first." },
-  { target: "step-take", title: "Shoot", body: "LTX-2.5 makes the takes, about 45 seconds each. They land in the takes on the right." },
+  { target: "step-take", title: "Shot", body: "LTX-2.5 makes the takes, about 45 seconds each. They land in the takes on the right." },
 ];
 
 const CHECK: TourScript = [

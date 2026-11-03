@@ -137,7 +137,7 @@ export type CameraRender = { depth: string; preview: string; holes: number[]; ke
 // null until done). One prompt and seed for all, so they share a look; note: what the user asked
 // to see in the frame. key: the camera render key (lib/camera.ts renderKey) they were made from.
 // detail: each painted key also gets the face and hand pass (03_key_detail).
-export type Keyframes = { frames: number[]; raw: string[]; keys: (string | null)[]; prompt: string; note: string; seed: number; key: string; at: string; detail?: boolean; captions?: (string | null)[]; beats?: string; full?: number; beatAt?: (BeatName | null)[]; painted?: (string | null)[] }; // full: the move's last frame when the keys after a cut were dropped
+export type Keyframes = { frames: number[]; raw: string[]; keys: (string | null)[]; prompt: string; note: string; seed: number; key: string; at: string; detail?: boolean; captions?: (string | null)[]; beats?: string; full?: number; beatAt?: (BeatName | null)[]; painted?: (string | null)[]; source?: "upload" }; // source: Key 1 is frame 0 of an imported guide video (follows the video, not the stage). full: the move's last frame when the keys after a cut were dropped
 // beatAt: the beat each key shows, set by the user (camera.ts keyBeats; none: spread over the keys).
 // painted: the beat words each key was painted with ("": as staged; null: not known, older keys).
 
@@ -191,7 +191,13 @@ export const SHOT_FIELDS = ["camera", "cameraRender", "keyframes", "shot", "seed
 // The shot's camera move as a clay clip (every frame of the move drawn from the stage in grey, the
 // character a grey shape): the Layout-to-Render IC-LoRA's control video. key: the move and stage it
 // was drawn from (lib/camera.ts renderKey + propsKey), so a changed move shows it out of date.
-export type LayoutClip = { clip: string; key: string; frames: number; at: string };
+// bare: drawn without the characters (set and props only). A clip with the character's card in it
+// made Layout-to-Render copy the card: the take's character stood frozen in one pose whatever the
+// beats said. A clip without it is out of date and drawn again.
+// source "upload": the user's own greybox playblast (Import video, features/shot/actions/layout.ts
+// importClay), not a capture of the stage. It does not follow the stage, so a change there does not
+// put it out of date (its key is ""); only a longer move or a new import or capture does.
+export type LayoutClip = { clip: string; key: string; frames: number; at: string; bare?: boolean; source?: "stage" | "upload" };
 // A shot that continues another: the take it continues, and that take's last frame (a PNG), which
 // becomes this shot's key 1 as it is, with no repaint.
 export type SeededFrom = { shot: string; take: number; frame: string };

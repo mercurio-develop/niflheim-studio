@@ -13,8 +13,8 @@ import { cancelJob, startJob } from "@/lib/jobs";
 import { takeProblem } from "@/lib/job-sheet";
 import { allShots, getProject, projectDir, updateProject, type Project, type Take, type TakeScore, type TakeSetup, type TakeGuide, type StageOff } from "@/lib/store";
 import { shotPlace } from "@/features/scene/prompt";
-import { addKeyGuides, DEFAULT_NEGATIVE, draftFrame, draftLength, END_NEW_POSE_STRENGTH, END_STRENGTH, halveGraph, keyImageNode, middleImageNode, shapeShot } from "../graph";
-import { asShot, beatsStale, keysNeeded, keysProblem, subjectOf, suggestedKind } from "../state";
+import { addKeyGuides, DEFAULT_NEGATIVE, draftFrame, draftLength, END_NEW_POSE_STRENGTH, END_STRENGTH, halveGraph, keyImageNode, middleImageNode, SEEDED_COMPRESSION, shapeShot } from "../graph";
+import { asShot, beatsStale, clipCurrent, keysNeeded, keysProblem, subjectOf, suggestedKind } from "../state";
 import { addHandleImages, addIngredients, castNames, chainPairs, HANDLE_NODE, resolveHandles, firstAndLastKeys, firstKeyOnly, figureNouns, namedCaptions, sheetOnly, SHEET_FRAMES, SHEET_NODE, sheetPrompt, shortName, slug, whoOf, withSheet, joinParts, videoOf, type PromptParts } from "../ingredients";
 import { expressionCell, faceFixable, matchFace } from "../face";
 import { renderSheet } from "@/features/turnaround/sheet";
@@ -435,7 +435,7 @@ async function shot(id: string, input: ReturnType<typeof Input.parse>, wait: boo
   const kind = p.shot?.kind ?? suggestedKind(p);
   const late = keysProblem(p, need(p));
   if (late && (kind === "camera" || fromKey)) throw new Error(late);
-  const lacking = await takeProblem(asShot(p), kind);
+  const lacking = await takeProblem(asShot(p), kind, "c1", kind === "camera" ? need(p) : undefined);
   if (lacking) throw new Error(lacking);
   // Keys cut short end the take on their last frame.
   const length = k?.full !== undefined ? k.frames.at(-1)! + 1 : frameCount(p.camera.seconds);
@@ -465,7 +465,7 @@ async function shot(id: string, input: ReturnType<typeof Input.parse>, wait: boo
   // A camera take with an up-to-date clay clip runs Layout-to-Render (03_shot_layout): the clip
   // guides every frame and only the first key is painted (the take follows the move and the
   // blocking; 05_submit proof: camera travel 33 px and no pop-ins against 1.2 px and 41 keys-only).
-  const clip = !sheet && p.layout && p.layout.frames >= length && p.layout.key === sceneKey(p) ? p.layout : null;
+  const clip = !sheet && clipCurrent(p.layout, length, sceneKey(p)) ? p.layout! : null;
   const endKey = !!clip && !!input.toKey && keys.length > 1 && !!keys.at(-1);
   const full = sheet ? SHEET_FRAMES : length;
   // A draft (input.draft) is half the size and about half the frames: the same move, seed and prompt.
@@ -483,7 +483,7 @@ async function shot(id: string, input: ReturnType<typeof Input.parse>, wait: boo
   const ms = momentsOf(p.camera);
   const endStrength = ms.length > 1 && (ms[0].marks.main?.pose ?? "") !== (ms.at(-1)!.marks.main?.pose ?? "") ? END_NEW_POSE_STRENGTH : END_STRENGTH;
     for (let n = 1; n <= tries; n++) {
-      if (tries > 1) await ctx.progress(`Shooting take ${n} of ${tries}`);
+      if (tries > 1) await ctx.progress(`Making take ${n} of ${tries}`);
       // A take's own seed with new words or a new expression varies only those (Same seed).
       const seed = n === 1 && input.seed !== undefined ? input.seed : Math.floor(Math.random() * 2 ** 31);
       const t0 = performance.now();
@@ -504,6 +504,8 @@ async function shot(id: string, input: ReturnType<typeof Input.parse>, wait: boo
             if (!fromKey) sheetOnly(g);
           }
           if (input.draft) halveGraph(g);
+          // Key 1 is node 5 in both graphs; a chained shot's is the last frame of the shot before.
+          if (p.seededFrom && g["5"]?.class_type === "LTXVPreprocess") g["5"].inputs.img_compression = SEEDED_COMPRESSION;
           // End on the last key (decision 0017): the painted last key guides the take's last frame on top of
           // the clay clip, at full strength: at 0.7 the clip won and the last frame missed the key.
           if (endKey) {
@@ -535,7 +537,7 @@ async function shot(id: string, input: ReturnType<typeof Input.parse>, wait: boo
         q.shot = { action, negative, ...q.shot, takes: [...(q.shot?.takes ?? []), take] };
       });
     }
-  }, tries > 1 ? `Shooting ${tries} takes` : "Shooting the take", wait ? ["keyframes", "layout"] : []);
+  }, tries > 1 ? `Making ${tries} takes` : "Making the take", wait ? ["keyframes", "layout"] : []);
   done(id);
 }
 
@@ -590,7 +592,7 @@ export async function chainSegments(id: string, raw: unknown) {
     const prompts: string[] = [];
     let start = keys[0];
     for (const [i, s] of segments.entries()) {
-      await ctx.progress(`Shooting ${s.name} (${i + 1} of ${segments.length})`);
+      await ctx.progress(`Making ${s.name} (${i + 1} of ${segments.length})`);
       const b = beatsAt(i);
       const sheet = sheetFor(v);
       const prompt = withSheet(sheet.sheet, shotPrompt(v, { start: say(b.start)!, then: say(b.then), end: say(b.end) }, expression));
@@ -632,7 +634,7 @@ export async function chainSegments(id: string, raw: unknown) {
       const take = { video: path.relative(dir, video), action, seed, frames, keys: segments.map((s) => s.name).join(" "), seconds: Math.round((frames - 1) / 24), at: new Date().toISOString(), score, prompt: prompts.join("\n\n"), kind: "character" as const, strip: strip && path.relative(dir, strip), setup };
       r.shot = { action, negative: DEFAULT_NEGATIVE, ...r.shot, takes: [...(r.shot?.takes ?? []), take] };
     });
-  }, `Shooting ${names.map((s) => s.name).join(", ")}`, missing.length ? ["keyframes"] : []);
+  }, `Making ${names.map((s) => s.name).join(", ")}`, missing.length ? ["keyframes"] : []);
   done(id);
 }
 
@@ -710,7 +712,7 @@ export async function pickTake(id: string, raw: unknown) {
   const i = z.number().int().min(0).parse(raw);
   await updateProject(id, (q) => {
     if (!q.shot?.takes[i]) throw new Error("No such take.");
-    if (q.shot.takes[i].draft) throw new Error("A draft is not picked: shoot it full first.");
+    if (q.shot.takes[i].draft) throw new Error("A draft is not picked: make it full first.");
     q.shot.picked = i;
     q.shot.pickedBy = "you";
   });

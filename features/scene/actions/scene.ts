@@ -209,13 +209,20 @@ const LONG = 6;
 // knee-high fox 2 m from a camera 1.4 m up was out of the picture), never past the set's middle;
 // on the floor, turned to face the camera. One the user placed is never moved.
 function standUnplaced(q: Project) {
+  if (!q.stage || q.stage.at || !Object.keys(q.stage.cutouts).length) return;
+  const c = centreSpot(q);
+  if (c) Object.assign(q.stage, c);
+}
+
+// That spot, in the middle of the painting's view: also where Centre puts a placed character back.
+function centreSpot(q: Project) {
   const fill = currentFill(q);
   const cam = fill?.camera;
-  if (!fill || !q.stage || q.stage.at || !Object.keys(q.stage.cutouts).length || !cam?.floor) return;
+  if (!fill || !q.stage || !cam?.floor) return null;
   const { position, look } = home(cam);
   const ahead = [look[0] - position[0], look[2] - position[2]];
   const n = Math.hypot(ahead[0], ahead[1]);
-  if (!n) return; // looking straight down: no way ahead on the floor
+  if (!n) return null; // looking straight down: no way ahead on the floor
   const pose = { position, target: look };
   const spot = (d: number): Vec => [position[0] + (ahead[0] / n) * d, 0, position[2] + (ahead[1] / n) * d];
   const whole = (d: number) => sees(pose, spot(d), cam.fov, cam.aspect) && sees(pose, add3(spot(d), [0, q.stage!.height, 0]), cam.fov, cam.aspect);
@@ -224,7 +231,7 @@ function standUnplaced(q: Project) {
   const at = spot(dist);
   // turn 0 faces +z (lib/camera.ts start, "pov"): the angle of the way back to the camera.
   const turn = Math.round((Math.atan2(position[0] - at[0], position[2] - at[2]) * 180) / Math.PI);
-  Object.assign(q.stage, { at, turn, fill: fill.mesh });
+  return { at, turn, fill: fill.mesh };
 }
 const add3 = (a: Vec, b: Vec): Vec => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 
@@ -251,6 +258,25 @@ export async function placeCharacter(id: string, raw: unknown) {
     Object.assign(q.stage, place, spot ? { fill: currentFill(q)?.mesh } : {});
   });
   done(id);
+}
+
+// Centre (Film's right sidebar): the character back in the middle of the painting's view, facing
+// the camera, at their height. Every shot's blocking moves with them, as with a drag.
+export async function centreCharacter(id: string) {
+  await updateProject(id, (q) => {
+    if (!q.stage) throw new Error("Cut out the character first.");
+    const c = centreSpot(q);
+    if (!c) throw new Error("Level the stage on Scene first: the middle is found from its floor.");
+    const was = q.stage.at;
+    if (was) {
+      const d: Vec = [c.at[0] - was[0], c.at[1] - was[1], c.at[2] - was[2]];
+      if (q.camera) q.camera = shiftMain(q.camera, d);
+      for (const s of Object.values(q.stash ?? {})) if (s?.camera) s.camera = shiftMain(s.camera, d);
+    }
+    Object.assign(q.stage, c);
+  });
+  done(id);
+  revalidatePath(`/p/${id}/shot`);
 }
 
 const Blocks = z

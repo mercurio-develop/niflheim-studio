@@ -2,7 +2,7 @@ import path from "node:path";
 import { frameCount } from "@/lib/camera";
 import { characterImage, sceneKey } from "@/lib/progress";
 import { charKey, type Project } from "@/lib/store";
-import { keysProblem, suggestedKind } from "./state";
+import { clipCurrent, keysProblem, suggestedKind } from "./state";
 
 // How the next take of the active shot is made, step by step, as Film shows it (TakeSteps). A
 // camera take: Key 1 painted from the stage, the camera move rendered as a clay clip, then LTX-2.5
@@ -24,7 +24,7 @@ export function takeSteps(p: Project): TakeStep[] {
   const keyStep: TakeStep = {
     id: "key1",
     title: "Key 1",
-    what: p.seededFrom ? "The last frame of the shot before" : "The stage at frame 0, painted",
+    what: p.seededFrom ? "The last frame of the shot before" : k?.source === "upload" ? "Frame 0 of your video, painted" : "The stage at frame 0, painted",
     // A key 1 carried over from the shot before is ready as it is (keyframes.ts uses it unpainted).
     state: keyRun ? "running" : !key1 ? "todo" : p.seededFrom && !k?.keys[0] ? "done" : keysProblem(p, [0]) ? "stale" : "done",
     detail: keyRun,
@@ -67,13 +67,13 @@ export function takeSteps(p: Project): TakeStep[] {
   }
   const clip = p.layout;
   const clayRun = run("layout");
-  const clayCurrent = !!clip && clip.frames >= length && clip.key === sceneKey(p);
+  const clayCurrent = clipCurrent(clip, length, sceneKey(p));
   const clayStep: TakeStep = {
     id: "clay",
     title: "Camera move",
-    what: "Every frame of the move from the grey stage (the clay clip)",
+    what: clip?.source === "upload" ? "Your greybox video: it moves the camera and everyone in it" : "Every frame of the move from the grey stage (the clay clip)",
     state: clayRun ? "running" : !clip ? "todo" : clayCurrent ? "done" : "stale",
-    detail: clayRun ?? (clip ? `${clip.frames} frames` : "Recorded when you shoot"),
+    detail: clayRun ?? (clip ? `${clip.source === "upload" ? "Imported · " : ""}${clip.frames} frames` : "Recorded when you make the take"),
     image: clip ? path.join(path.dirname(clip.clip), `${String(Math.floor(clip.frames / 2)).padStart(3, "0")}.jpg`) : undefined,
     video: clip?.clip,
   };

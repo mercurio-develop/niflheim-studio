@@ -9,6 +9,10 @@ type Graph = Record<string, { class_type: string; inputs: Record<string, unknown
 export const DEFAULT_NEGATIVE = "Jitter, warping face, morphing limbs, flickering textures, blurry, changing art style, extra limbs. Cut, scene change, jump cut, static camera.";
 
 export const END_STRENGTH = 0.7;
+// LTXVPreprocess's img_compression makes a still look like a video frame (18 in both take graphs).
+// A chained shot's Key 1 is a frame of the take before, already an LTX frame: compressing it again
+// only added drift at the cut (the next take's frame 0 was 5.5 off the seed, 2026-11-03).
+export const SEEDED_COMPRESSION = 0;
 export const MIDDLE_STRENGTH = 0.5;
 // The last key held more loosely when the character ends in another pose than they start in, so
 // LTX has room to move into it instead of snapping at the end (decision 0013).

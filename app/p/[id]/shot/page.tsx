@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { wizardStates } from "@/features/wizard/states";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { buttonVariants } from "@/components/ui/button";
@@ -59,7 +60,7 @@ async function Shot({ params }: { params: Promise<{ id: string }> }) {
   return (
     <main className="flex w-full flex-1 flex-col">
       <div className="mx-auto w-full max-w-6xl px-4 pt-4">
-        <StepRail projectId={id} active="shot" states={stepStates(project)} />
+        <StepRail projectId={id} active="shot" states={wizardStates(project)} />
         {staleWhy && (
           <div role="status" className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-md border border-dashed border-primary px-4 py-2.5 text-sm">
             <span>
@@ -95,9 +96,9 @@ async function Shot({ params }: { params: Promise<{ id: string }> }) {
         keyPanel={<ShotKeyframes projectId={id} set={project.set ?? null} placement={project.stage ?? null} camera={project.camera ?? null} keyframes={k ?? null} blocks={project.blocks ?? []} assets={shotAssets(project)} poses={project.poses ?? []} job={project.jobs.keyframes} continuity={continuity} layout={project.layout ?? null} layoutJob={project.jobs.layout} beatsChanged={beatsStale(project)} noMain={!mainInShot(project)} canCut={(project.shot?.kind ?? suggestedKind(project)) === "camera"} others={allShots(project).filter((s) => !s.active && s.shot?.takes.length).map((s) => ({ id: s.id, name: s.name }))} />}
       />
       <NextBar
-        back={{ href: `/p/${id}/scene`, label: "Place" }}
+        back={{ href: `/p/${id}/scene`, label: "Scene" }}
         summary={status}
-        next={{ label: "Watch Reel", href: `/p/${id}/export`, disabled: chosen === 0, hint: chosen === 0 ? "Pick a take first" : undefined }}
+        next={{ label: "Reel", href: `/p/${id}/export`, disabled: chosen === 0, hint: chosen === 0 ? "Pick a take first" : undefined }}
       />
     </main>
   );

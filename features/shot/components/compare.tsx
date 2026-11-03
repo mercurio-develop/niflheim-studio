@@ -96,6 +96,7 @@ export function Compare(props: { takes: Take[]; a: number; b: number; file: (f: 
       key={takes[k].video}
       ref={ref}
       src={props.file(takes[k].video)}
+      data-play-group="compare"
       muted={!lead}
       playsInline
       preload="auto"

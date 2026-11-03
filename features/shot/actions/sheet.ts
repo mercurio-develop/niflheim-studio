@@ -48,7 +48,7 @@ export async function drawShotSheet(id: string, raw: unknown) {
   const s = subjectOf(raw0);
   const cid = s ? (s.kind === "character" && s.cid) || null : "c1";
   const p = asShot(raw0);
-  if (!cid || !p.sheet?.drawn) throw new Error(s ? `${s.name} has no sheet: a Camera move take shoots it from the keyframes.` : "Make the character's sheet first (Character, Turnaround).");
+  if (!cid || !p.sheet?.drawn) throw new Error(s ? `${s.name} has no sheet: a Camera move take makes it from the keyframes.` : "Make the character's sheet first (Character, Turnaround).");
   const face = choice.expression ? p.sheet.cells.find((c) => c.id === choice.expression && c.image)?.image : undefined;
   if (choice.expression && !face) throw new Error("That expression is not painted yet.");
   const pose = choice.pose ? p.poses?.find((x) => x.id === choice.pose) : undefined;

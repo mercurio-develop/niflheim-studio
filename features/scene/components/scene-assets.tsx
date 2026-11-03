@@ -7,6 +7,7 @@ import type { SceneAsset } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { CharacterCard } from "./character-card";
 import { chip } from "./chip";
+import { usePerFrame } from "./per-frame";
 
 // One asset's model standing on the stage: scaled to its height, its base on the floor at `at`,
 // turned about y (the model faces +z as Hunyuan3D makes it).
@@ -89,6 +90,7 @@ export function FloorGizmo(props: { at: [number, number, number]; turn: number; 
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, []);
+  const onMove = usePerFrame(props.onMove);
   const read = () => {
     const g = anchor.current;
     if (!g) return;
@@ -96,7 +98,7 @@ export function FloorGizmo(props: { at: [number, number, number]; turn: number; 
     const s = [g.scale.x, g.scale.y, g.scale.z].reduce((a, b) => (Math.abs(b - props.height) > Math.abs(a - props.height) ? b : a));
     const height = Math.min(50, Math.max(0.05, Math.round(s * 100) / 100));
     g.scale.setScalar(height);
-    props.onMove([g.position.x, props.lift ? g.position.y : props.at[1], g.position.z], Math.round((g.rotation.y * 180) / Math.PI), height);
+    onMove([g.position.x, props.lift ? g.position.y : props.at[1], g.position.z], Math.round((g.rotation.y * 180) / Math.PI), height);
   };
   return (
     <>

@@ -9,7 +9,7 @@ import { StageScene, useStageEdits } from "@/features/scene/components/stage-sce
 import { CameraSection } from "@/features/scene/components/camera-section";
 import { StageViewer, type StageLook } from "@/features/scene/components/stage-viewer";
 import { finishedPoses, fileUrl, urlsOf } from "@/lib/stage-context";
-import { DEFAULT_MOVE, cardAt, clampWalk, presetMove, frameCount, inside, momentsOf, placeAt, poses, tooClose, type CameraMove, type Moment, type Vec } from "@/lib/camera";
+import { DEFAULT_MOVE, cardAt, clampWalk, presetMove, frameCount, inside, momentsOf, placeAt, poses, tooClose, type CameraMove, type Mark, type Moment, type Vec } from "@/lib/camera";
 import { saveMoments } from "../actions/moments";
 import { Compass, Eye, Map as MapIcon } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -270,6 +270,17 @@ export function ShotCamera(props: { projectId: string; set: SetData | null; plac
   };
   const mark = (id: string, patch: { at?: Vec; turn?: number; pose?: string }) =>
     sel !== null && setMoments(ms.map((x, i) => (i === sel ? { ...x, marks: { ...x.marks, [id]: { ...x.marks[id], ...patch } } } : x)));
+  // No moment picked but the moments place this one: the picture shows their marks, not the scene's
+  // spot, so a drag that only moved the spot left it standing still under the gizmo. The drag moves
+  // its whole track instead (every mark by the same step and turn); the scene keeps its spot.
+  const tracked = (id: string) => ms.some((x) => x.marks[id]?.at || x.marks[id]?.turn !== undefined);
+  const shift = (id: string, shown: { at: Vec; turn: number }, at: Vec, turn: number) => {
+    const d: Vec = [at[0] - shown.at[0], at[1] - shown.at[1], at[2] - shown.at[2]];
+    const dt = turn - shown.turn;
+    if (!d.some(Boolean) && !dt) return;
+    const step = (k: Mark): Mark => ({ ...k, ...(k.at && { at: [k.at[0] + d[0], k.at[1] + d[1], k.at[2] + d[2]] as Vec }), ...(k.turn !== undefined && { turn: k.turn + dt }) });
+    setMoments(ms.map((x) => (x.marks[id] ? { ...x, marks: { ...x.marks, [id]: step(x.marks[id]) } } : x)));
+  };
   const warnings = ms.slice(1).flatMap((b, j) => {
     const a = ms[j];
     return Object.keys({ ...a.marks, ...b.marks }).flatMap((id) => {
@@ -310,8 +321,17 @@ export function ShotCamera(props: { projectId: string; set: SetData | null; plac
           main={props.noMain ? null : { cutouts: cardAt(move, frame, urls(pl!.cutouts), ready4.map((p) => ({ id: p.id, cutouts: urls(p.cutouts) }))), at: shownMain!.at, height: pl!.height, turn: shownMain!.turn, live }}
           picked={edits.picked}
           onPick={playing ? undefined : edits.setPicked}
-          onMoveMain={locked ? undefined : sel !== null ? (at, turn) => mark("main", { at, turn }) : edits.onMoveMain}
-          onMoveAsset={locked ? undefined : sel !== null ? (id, at, turn) => mark(id, { at, turn }) : edits.onMoveAsset}
+          onMoveMain={locked ? undefined : sel !== null ? (at, turn) => mark("main", { at, turn }) : tracked("main") ? (at, turn, height) => {
+            shift("main", shownMain!, at, turn);
+            if (pl && height !== pl.height) edits.onMoveMain(pl.at!, pl.turn, height);
+          } : edits.onMoveMain}
+          onMoveAsset={locked ? undefined : sel !== null ? (id, at, turn) => mark(id, { at, turn }) : (id, at, turn, height) => {
+            if (!tracked(id)) return edits.onMoveAsset(id, at, turn, height);
+            const shown = shownAssets.find((a) => a.id === id);
+            const base = liveAssets.find((a) => a.id === id);
+            if (shown?.at) shift(id, { at: shown.at, turn: shown.turn }, at, turn);
+            if (base?.at && height !== base.height) edits.onMoveAsset(id, base.at, base.turn, height);
+          }}
           onMoveBlock={edits.onMoveBlock}
         />
         <CameraPath

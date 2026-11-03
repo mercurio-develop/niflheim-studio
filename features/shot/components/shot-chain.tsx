@@ -47,7 +47,7 @@ const ShotCard = memo(function ShotCard({ data: s }: NodeProps<ShotNode>) {
         {s.size && <span className="shrink-0 rounded-full border px-1.5 font-mono text-[10px] leading-4">{SIZES.find((x) => x.id === s.size)?.label ?? s.size}</span>}
         <span className="min-w-0 flex-1 truncate text-muted-foreground">{s.name}</span>
         <State state={s.state} />
-        <button type="button" disabled={busy || !s.takes} onClick={() => run(() => selectShot(projectId, s.id).then(() => chainNext(projectId)))} aria-label={`Chain next after ${s.letter}`} title={s.takes ? `A new shot after ${s.letter} that starts on the last frame of its take` : "Shoot a take first: the next shot starts on its last frame"} className="nodrag rounded-full border border-dashed p-0.5 text-muted-foreground transition-colors hover:border-ring/60 hover:text-foreground disabled:opacity-50">
+        <button type="button" disabled={busy || !s.takes} onClick={() => run(() => selectShot(projectId, s.id).then(() => chainNext(projectId)))} aria-label={`Chain next after ${s.letter}`} title={s.takes ? `A new shot after ${s.letter} that starts on the last frame of its take` : "Make a take first: the next shot starts on its last frame"} className="nodrag rounded-full border border-dashed p-0.5 text-muted-foreground transition-colors hover:border-ring/60 hover:text-foreground disabled:opacity-50">
           <Plus className="size-3" />
         </button>
       </div>

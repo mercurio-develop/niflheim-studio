@@ -72,7 +72,7 @@ export function ShotRow(props: {
     start(() =>
       addCastMember(props.projectId, m.cid).then(
         (r) => {
-          setError(r.placed ? null : `${m.name} is on the stage but this set has no floor: stand them in the Place step.`);
+          setError(r.placed ? null : `${m.name} is on the stage but this set has no floor: stand them in the Scene step.`);
           setRoster((xs) => xs.filter((x) => x.cid !== m.cid));
         },
         (e: Error) => setError(e.message),

@@ -279,7 +279,7 @@ export function KeyStrip(props: { projectId: string; keyframes: Keyframes | null
                 {i >= 0 && stale(i) && <span className="font-mono text-[10px] text-primary">paints again</span>}
                 {shows.length > 0 && !stale(i) && (
                   <p role="alert" className="text-[11px] leading-snug text-destructive">
-                    Shows {shows.join(", ")}, who is off: Shoot waits. Paint it again (the dice) or fix Florence&apos;s line below if it is wrong.
+                    Shows {shows.join(", ")}, who is off: Shot waits. Paint it again (the dice) or fix Florence&apos;s line below if it is wrong.
                   </p>
                 )}
                 {/* Replace: the user's own picture, or the last frame of another shot's take. */}

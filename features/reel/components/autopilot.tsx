@@ -174,10 +174,10 @@ export function AutopilotPanel(props: { projectId: string; shots: PilotShot[]; p
     setError(null);
     start(() => drive(list));
   };
-  const label = (s: (typeof steps)[number]) => (s.kind === "export" ? "Put the reel together" : `${name(s.shot)} · ${s.kind === "keys" ? "One Shoot: keys, clay clip, beats" : s.kind === "take" ? "up to 3 takes" : "steadiest take picked"}`);
+  const label = (s: (typeof steps)[number]) => (s.kind === "export" ? "Put the reel together" : `${name(s.shot)} · ${s.kind === "keys" ? "One Shot: keys, clay clip, beats" : s.kind === "take" ? "up to 3 takes" : "steadiest take picked"}`);
 
   return (
-    <Section id="autopilot" n="1" tone="bg-tone-yellow" title="Autopilot" line="Say what happens in each shot in up to three beats (first, then, by the end) and press Make the reel: One Shoot per shot (keyframes painted with the beats, up to 3 takes, the steadiest picked), then the reel. Keep this page open while it runs."
+    <Section id="autopilot" n="2" tone="bg-tone-yellow" title="Autopilot" line="Make every shot (its frames, up to 3 takes, the steadiest picked), then the reel. Keep this page open while it runs."
       summary={driving ? "Running…" : "Make the whole reel in one press"}
       actions={
         <>
@@ -202,7 +202,7 @@ export function AutopilotPanel(props: { projectId: string; shots: PilotShot[]; p
         </>
       }
       className="nifl-enter"
-      style={{ "--i": 0 } as React.CSSProperties}
+      style={{ "--i": 2 } as React.CSSProperties}
     >
       {!props.scene && <p className="text-sm text-muted-foreground">Build the scene and stand the character in it first.</p>}
 
@@ -230,7 +230,7 @@ export function AutopilotPanel(props: { projectId: string; shots: PilotShot[]; p
           ))}
         </More>
         <div className="flex flex-wrap items-center gap-1.5 pt-1">
-          <span className="text-xs text-muted-foreground">Joins between shots: as set in Order below (a fade unless you choose).</span>
+          <span className="text-xs text-muted-foreground">Joins between shots: as set in Order above (a fade unless you choose).</span>
           <span className="ml-2 font-mono text-[11px] text-muted-foreground">~{plan.filter((p) => p.include).length * 12} min</span>
         </div>
       </div>

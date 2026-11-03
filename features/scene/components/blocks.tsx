@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { PivotControls } from "@react-three/drei";
 import * as THREE from "three";
 import type { Block } from "@/lib/store";
+import { usePerFrame } from "./per-frame";
 
 const GREY = "#9a968f";
 const PICKED = "#c9b98f";
@@ -24,6 +25,7 @@ function useRamp() {
 // its new base point, kept on the floor's height).
 export function Blocks(props: { blocks: Block[]; picked?: string | null; onPick?: (id: string) => void; onMove?: (id: string, at: [number, number, number]) => void }) {
   const ramp = useRamp();
+  const move = usePerFrame((id: string, at: [number, number, number]) => props.onMove?.(id, at));
   return (
     <>
       <hemisphereLight args={["#ffffff", "#3a3631", 0.6]} />
@@ -68,7 +70,7 @@ export function Blocks(props: { blocks: Block[]; picked?: string | null; onPick?
                 lineWidth={3}
                 onDrag={(_l, _dl, w) => {
                   const p = new THREE.Vector3().setFromMatrixPosition(w);
-                  props.onMove!(b.id, [p.x, b.at[1], p.z]);
+                  move(b.id, [p.x, b.at[1], p.z]);
                 }}
               />
             )}

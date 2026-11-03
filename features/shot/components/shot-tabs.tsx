@@ -14,7 +14,7 @@ const PANES: { id: ShotPane; label: string }[] = [
 
 export function ShotTabs(props: { pane: ShotPane; onPane: (p: ShotPane) => void; counts: { shots: number; takes: number } }) {
   return (
-    <div role="tablist" aria-label="Film panes" className="flex gap-1 border-b px-4 pt-4 lg:hidden">
+    <div role="tablist" aria-label="Shot panes" className="flex gap-1 border-b px-4 pt-4 lg:hidden">
       {PANES.map((p) => {
         const n = p.id === "shots" ? props.counts.shots : p.id === "takes" ? props.counts.takes : null;
         const on = props.pane === p.id;

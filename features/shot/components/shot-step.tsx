@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Box, Clapperboard, Dices, Download, Link2, Lock, LockOpen, Play, Plus, Trash2, Video, X } from "lucide-react";
+import { Box, Clapperboard, Crosshair, Dices, Download, Link2, Lock, LockOpen, Play, Plus, Trash2, Video, X } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { FadeImage } from "@/components/fade-image";
@@ -10,7 +10,8 @@ import { LoadingDots } from "@/components/loading-dots";
 import { JobPoller } from "@/features/wizard/components/job-poller";
 import type { Job, Join, Keyframes, Shot, ShotKind, TakeSetup } from "@/lib/store";
 import { goodTake } from "@/lib/score";
-import { paintKeys } from "../actions/keyframes";
+import { paintKeys, rerollKey } from "../actions/keyframes";
+import { importClay } from "../actions/layout";
 import { stopContinuing } from "../actions/continuity";
 import { addExpression, cancelShot, chainSegments, deleteTake, pickTake, oneShot as oneShotAction, removeExpression, saveBeats, saveLine, inShotNames, setInShot, setShotKind } from "../actions/shot";
 import { clayFrameMax, shootMissing } from "../state";
@@ -32,6 +33,7 @@ import type { PromptParts } from "../ingredients";
 import { MakeAll } from "@/features/reel/components/make-all";
 import { GUIDES, guideOf, PendingTake, TakesRail } from "./takes-rail";
 import { restoreTake } from "../actions/shots";
+import { centreCharacter } from "@/features/scene/actions/scene";
 import { AssetShelf } from "./asset-shelf";
 import { paneProps, ShotTabs, type ShotPane } from "./shot-tabs";
 
@@ -319,7 +321,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
     advanced,
     onAdvanced: setAdvanced,
     setBeat: (id: "start" | "then" | "end", v: string) => setBeats((b) => ({ ...b, [id]: v })),
-    shot: { label: phase ?? (running ? "Shooting…" : keysFirst && needsKeys && !props.ready ? "Paint frames" : "Shot"), busy: (pending && !running) || !!phase, disabled: !canGenerate, missing, title: missing ?? `Draws and paints what is out of date (the frames, the camera guide), then shoots the takes: ${cost}`, onShot: () => generate(count), onDraft: () => generate(1, undefined, true), draftTitle: `One quick take at half size and about half the frames, to check the move before the full render; Shoot full on its card reruns it at 768x448 with the same seed`, count, onCount: setCount, cost },
+    shot: { label: phase ?? (running ? "Making…" : keysFirst && needsKeys && !props.ready ? "Paint frames" : "Shot"), busy: (pending && !running) || !!phase, disabled: !canGenerate, missing, title: missing ?? `Draws and paints what is out of date (the frames, the camera guide), then makes the takes: ${cost}`, onShot: () => generate(count), onDraft: () => generate(1, undefined, true), draftTitle: `One quick take at half size and about half the frames, to check the move before the full render; Shot full on its card reruns it at 768x448 with the same seed`, count, onCount: setCount, cost },
     onCamera: setCamera,
     onBlock: setKeyBlock,
   };
@@ -373,7 +375,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
             )}
             <Button type="button" size="sm" variant="outline" className="ml-auto" disabled={!canChain} onClick={shootChain} title="Each segment holds its start and end key beside the sheet; the next one starts on its last frame, and the repeated frame is trimmed where they join">
               <Link2 data-icon="inline-start" />
-              Shoot {segmentNames.join(", ")}
+              Shot {segmentNames.join(", ")}
             </Button>
             <span className="w-full font-mono text-[11px] text-muted-foreground">
               ~{Math.round((expected * segmentNames.length) / 60)} min · one take of {segmentNames.length * 5} s, A_B + B_C… joined with no pop
@@ -431,10 +433,10 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
         {needsKeys && (
           <label className="flex items-center gap-2 text-muted-foreground">
             <input type="checkbox" checked={keysFirst} disabled={busy} onChange={(e) => setKeysFirst(e.target.checked)} className="accent-primary" />
-            Stop after the frames so I can check them (fix one in Frames, then Shot shoots)
+            Stop after the frames so I can check them (fix one in Frames, then Shot makes the takes)
           </label>
         )}
-          {!needsKeys && <p className="text-muted-foreground">This shot shoots from the sheet alone: no frames to check.</p>}
+          {!needsKeys && <p className="text-muted-foreground">This shot is made from the sheet alone: no frames to check.</p>}
           <p className="text-muted-foreground">The camera&apos;s More, Fly and moments are on the picture while Optional details is open.</p>
         </div>
       ),
@@ -489,7 +491,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
   const composer = <ShotRow projectId={props.projectId} move={props.move} seconds={props.seconds} sayFor={seconds} locked={locked || running} cast={inShot} subject={subject} onCast={setInShotAction} start={beats.start} onStart={(v) => setBeats((b) => ({ ...b, start: v }))} says={says} onSays={setSays} camera={camera} fileUrl={file} face={face} details={details} guide={`${character ? `the character's sheet${fromKey ? ", with key 1 when the face matches" : ""}` : "the keyframes"}${kindChosen ? ", set by hand" : ""}`} detailsOpen={advanced} onDetailsOpen={setAdvanced} onReset={resetDetails} />;
   // The one Shoot line under the composer: how many takes, what guides them, and Shoot with Draft beside it.
   const shootBar = (
-    <div data-tour="shoot-bar" className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs" role="group" aria-label="Shoot">
+    <div data-tour="shoot-bar" className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs" role="group" aria-label="Shot">
       <div className="flex items-center gap-1.5" role="radiogroup" aria-label="How many takes" title={cost}>
         <span className="mr-1 text-muted-foreground">Takes</span>
         {[1, 2, 3, 4].map((n) => (
@@ -523,9 +525,10 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
         </div>
       )}
       <ShotTabs pane={pane} onPane={setPane} counts={{ shots: props.shots.length, takes: takes.length }} />
-      {/* Three panes: the shots on the left, the stage in the centre, the takes on the right. Both rails stay put and scroll on their own. */}
+      {/* Three panes: the shots on the left, the stage in the centre, the takes on the right. Both rails stay put and scroll on their own,
+          between the sticky header (49 px: top-4 left their top under it) and the footer and next bar (100 px). */}
       <div className="grid flex-1 items-start gap-6 px-4 py-6 lg:grid-cols-[18rem_minmax(0,1fr)_22rem] xl:grid-cols-[20rem_minmax(0,1fr)_24rem] xl:gap-8 xl:px-6">
-        <aside aria-label="Shots" {...paneProps("shots", pane, "nifl-enter flex min-w-0 flex-col gap-3 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-(--spacing(24)))] lg:overflow-y-auto")}>
+        <aside aria-label="Shots" {...paneProps("shots", pane, "nifl-enter flex min-w-0 flex-col gap-3 lg:sticky lg:top-[4.25rem] lg:max-h-[calc(100dvh-11.5rem)] lg:overflow-y-auto")}>
           <span className="font-mono text-xs text-muted-foreground">Shots · {props.shots.length}</span>
           <ShotList projectId={props.projectId} shots={props.shots} joins={props.joins} locked={running} hasTake={takes.length > 0} empty={props.shots.length === 1 && !props.shot?.action && !takes.length && !props.shot?.line} version={`${props.move}|${inShot.filter((x) => x.on).map((x) => x.id)}|${says.who}`} onPlay={replay} />
           <MakeAll projectId={props.projectId} busy={running || props.keysRunning} />
@@ -535,29 +538,6 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
           <div className="flex flex-col gap-0.5">
             <span className="font-mono text-xs text-muted-foreground">Shot {shotNo} of {props.shots.length}</span>
             <h1 className="text-2xl font-semibold tracking-tight">{props.shots.find((s) => s.active)?.name ?? "Say what happens"}</h1>
-          </div>
-          <div className="flex items-center gap-1 rounded-full border bg-card/60 p-1 text-xs" role="tablist" aria-label="Viewer Mode">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={centerMode === "edit"}
-              onClick={() => setCenterMode("edit")}
-              className={cn("flex items-center gap-1.5 rounded-full px-3 py-1 font-medium transition-colors", centerMode === "edit" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}
-            >
-              <Video className="size-3.5" />
-              <span>Direct 3D</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={centerMode === "play"}
-              onClick={() => setCenterMode("play")}
-              disabled={!chosenTake && !last && !activeKey1}
-              className={cn("flex items-center gap-1.5 rounded-full px-3 py-1 font-medium transition-colors", centerMode === "play" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground disabled:opacity-40")}
-            >
-              <Play className="size-3.5" />
-              <span>Watch Take{chosenTake ? " ★" : ""}</span>
-            </button>
           </div>
         </div>
         <div className="flex min-w-0 flex-col gap-4">
@@ -572,19 +552,49 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
             busy={busy || !!phase}
             phase={phase}
             count={count}
-            onPaintKey={() => makePart("keys")}
+            onPaintKey={() => (props.keyframes?.source === "upload" ? run(() => rerollKey(props.projectId, 0)) : makePart("keys"))}
+            onImportMove={(video, key1) => {
+              const form = new FormData();
+              form.set("video", video);
+              if (key1) form.set("key1", key1);
+              run(() => importClay(props.projectId, form));
+            }}
             onPaintFresh={() => makePart("keys", true)}
             onPaintEnd={paintEnd}
             onRecordMove={() => makePart("clay")}
             onShoot={() => generate(count)}
             onView={(v) => (v === "stage" ? setCenterMode("edit") : (setRightTab("takes"), setPane("takes")))}
           />
+          {/* Right above the picture it switches, not up by the title past the steps. */}
+              <div className="flex items-center gap-1 self-start rounded-full border bg-card/60 p-1 text-xs" role="tablist" aria-label="Viewer Mode">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={centerMode === "edit"}
+                  onClick={() => setCenterMode("edit")}
+                  className={cn("flex items-center gap-1.5 rounded-full px-3 py-1 font-medium transition-colors", centerMode === "edit" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}
+                >
+                  <Video className="size-3.5" />
+                  <span>Direct 3D</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={centerMode === "play"}
+                  onClick={() => setCenterMode("play")}
+                  disabled={!chosenTake && !last && !activeKey1}
+                  className={cn("flex items-center gap-1.5 rounded-full px-3 py-1 font-medium transition-colors", centerMode === "play" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground disabled:opacity-40")}
+                >
+                  <Play className="size-3.5" />
+                  <span>Watch Take{chosenTake ? " ★" : ""}</span>
+                </button>
+              </div>
           {centerMode === "play" ? (
             <div className="flex flex-col gap-4">
               {chosenTake ? (
-                <video key={chosenTake.video} ref={player} src={file(chosenTake.video)} aria-label={`Shot ${shotNo}, the chosen take`} autoPlay controls loop playsInline preload="auto" className="aspect-[768/448] w-full rounded-md border bg-black object-contain" />
+                <video key={chosenTake.video} ref={player} src={file(chosenTake.video)} aria-label={`Shot ${shotNo}, the chosen take`} controls loop playsInline preload="auto" className="aspect-[768/448] w-full rounded-md border bg-black object-contain" />
               ) : last ? (
-                <video key={last.video} ref={player} src={file(last.video)} aria-label={`Shot ${shotNo}, latest take`} autoPlay controls loop playsInline preload="auto" className="aspect-[768/448] w-full rounded-md border bg-black object-contain" />
+                <video key={last.video} ref={player} src={file(last.video)} aria-label={`Shot ${shotNo}, latest take`} controls loop playsInline preload="auto" className="aspect-[768/448] w-full rounded-md border bg-black object-contain" />
               ) : (
                 activeKey1 && (
                   <figure className="flex flex-col gap-1">
@@ -605,6 +615,14 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
           {/* Narrow, the picture's bar clips Shoot's Missing line: said again under it. */}
           {missing && !busy && <p role="status" className="-mt-2 text-xs text-muted-foreground sm:hidden">{missing}</p>}
           <div className="flex flex-col gap-3">
+            {/* The keys panel holds the stage capturer Paint key 1 draws from: kept mounted under the
+                character tab, at no height (not display: none, or the off-screen capture canvas has no
+                size). Unmounted, Paint key 1 in Character direction said "Build the scene first". */}
+            {guideTab === "character" && (
+              <div aria-hidden inert className="h-0 overflow-hidden">
+                <ShotFrameContext.Provider value={frameValue}>{props.keyPanel}</ShotFrameContext.Provider>
+              </div>
+            )}
             {guideTab === "character" ? (
               <div className="flex flex-col gap-4 rounded-lg border bg-card/30 p-4">
                 <div className="flex flex-wrap items-start justify-between gap-4 border-b pb-4">
@@ -748,7 +766,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
         </div>
         </section>
 
-        <aside aria-label="Takes and Assets" {...paneProps("takes", pane, "flex min-w-0 flex-col gap-4 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-(--spacing(24)))] lg:overflow-y-auto")}>
+        <aside aria-label="Takes and Assets" {...paneProps("takes", pane, "flex min-w-0 flex-col gap-4 lg:sticky lg:top-[4.25rem] lg:max-h-[calc(100dvh-11.5rem)] lg:overflow-y-auto")}>
           <div className="flex items-center justify-between gap-2 border-b pb-2">
             <div className="flex items-center gap-1 rounded-full border bg-card/60 p-1 text-xs" role="tablist" aria-label="Right sidebar views">
               <button
@@ -779,6 +797,13 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
               </a>
             )}
           </div>
+
+          {/* The character back in the middle of the painting's view (a drag or a bad spot can leave
+              them far off, or the camera filming empty floor); every shot's blocking moves with them. */}
+          <Button variant="outline" size="sm" className="self-start" disabled={locked || running} onClick={() => run(() => centreCharacter(props.projectId))} title="Stand the character in the middle of the stage, facing the camera; the shot's moments move with them">
+            <Crosshair data-icon="inline-start" />
+            Centre the character
+          </Button>
 
           {rightTab === "takes" ? (
             <TakesRail

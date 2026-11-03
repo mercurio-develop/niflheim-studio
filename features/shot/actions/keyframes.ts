@@ -148,6 +148,44 @@ function keyPrompt(p: Project, frame: number, note: string) {
     .join(" ");
 }
 
+// A key of an imported greybox video (importClay): a grey 3D layout, not a capture of the painted
+// stage, so "keep everything" would keep it grey. It is painted with a reference: Key 1 with the
+// set's painting (picture 2), a later key with the painted Key 1 (picture 2), keeping the layout's
+// composition, every shape, pose and the camera. The character's front view as picture 3 made Qwen
+// paint her large in front of a blank wall instead of the small figure where the layout has her
+// (2026-11-02 test); the sheet's face is matched after (matchFace). KEEP stays in, so a beat takes
+// its place (promptFor).
+function uploadPrompt(p: Project, note: string, refs: { place?: boolean; figure?: boolean; first?: boolean }) {
+  const style = styleById(p.set?.style || p.character.style).phrase;
+  const on = whoIsOn(p, 0);
+  const lead = on.find((o) => o.character);
+  return [
+    `Repaint picture 1, a grey 3D layout of one film frame, as one finished frame, ${style}. Keep the composition of picture 1 exactly: the camera, the horizon, every shape at its size and place, every pose. Nothing moves, grows or comes nearer.`,
+    refs.place ? "Picture 2 shows the place: give the grey floor, walls and blocks its materials, colours and light (the blocks become its furniture and props where they stand)." : "",
+    refs.figure && lead ? `The grey figure is ${lead.name}: they look exactly like picture 3 (face, fur or hair, clothes and colours).` : lead ? `The grey figure is ${lead.name}, at the figure's size and place, in its pose.` : "",
+    refs.first ? "Picture 2 is the first frame of this same shot, already painted: the place, the people and the light look the same as in picture 2." : "",
+    named(on),
+    KEEP,
+    focusPhrase(p.camera),
+    note,
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+// The references a key of an imported video is painted with: project paths, in picture order.
+const uploadRefs = (p: Project, i: number, first: string | null): string[] =>
+  i > 0 ? (first ? [first] : []) : p.set?.image ? [p.set.image] : [];
+// Pictures 2, 3… for Qwen-Image-Edit, as withFirst adds picture 2.
+const withRefs = (n: number) => (g: Record<string, { class_type: string; inputs: Record<string, unknown> }>) => {
+  for (let j = 0; j < n; j++) {
+    const [load, scale] = [String(30 + 2 * j), String(31 + 2 * j)];
+    g[load] = { class_type: "LoadImage", inputs: { image: "" } };
+    g[scale] = { class_type: "FluxKontextImageScale", inputs: { image: [load, 0] } };
+    g["17"].inputs[`image${j + 2}`] = [scale, 0];
+    g["18"].inputs[`image${j + 2}`] = [scale, 0];
+  }
+};
+
 const Key = z.instanceof(File).refine((f) => f.type === "image/jpeg" && f.size < 900 * 1024, "Each key must be a JPEG under 900 KB.");
 const Note = z.string().trim().max(300);
 
@@ -292,12 +330,18 @@ async function refine(id: string, which: number[], reroll = false) {
       const ref = i > 0 ? first : null;
       // A shot that continues another starts on that take's last frame, its face already matched (seedShot).
       const seeded = i === 0 && p.seededFrom ? abs(id, p.seededFrom.frame) : null;
+      // A key of an imported video: painted from its references (uploadPrompt), not kept as it is.
+      const upload = k.source === "upload" && !seeded;
+      const refs = upload ? uploadRefs(whole, i, first && rel(id, first)) : [];
+      const prompt = upload
+        ? promptFor(whole, { ...k, prompt: uploadPrompt(whole, k.note, i > 0 ? { first: refs.length > 0 } : { place: !!whole.set?.image, figure: refs.length > 1 }) }, i)
+        : ref ? `${promptFor(whole, k, i)} ${sameAsFirst(whoIsOn(whole, k.frames[0]))}` : promptFor(whole, k, i);
       let [image] = seeded ? [seeded] : await runWorkflow({
         workflow: "01_edit.api.json",
         onSubmit: ctx.track,
-        edit: ref ? withFirst : undefined,
-        set: [["17", "prompt", ref ? `${promptFor(whole, k, i)} ${sameAsFirst(whoIsOn(whole, k.frames[0]))}` : promptFor(whole, k, i)], ["22", "seed", reroll ? seed() : k.seed]],
-        images: [["1", abs(id, k.raw[i])], ...(ref ? [["30", ref] as [string, string]] : [])],
+        edit: upload ? (refs.length ? withRefs(refs.length) : undefined) : ref ? withFirst : undefined,
+        set: [["17", "prompt", prompt], ["22", "seed", reroll ? seed() : k.seed]],
+        images: [["1", abs(id, k.raw[i])], ...(upload ? refs.map((f, j) => [String(30 + 2 * j), abs(id, f)] as [string, string]) : ref ? [["30", ref] as [string, string]] : [])],
         output: "28",
         outDir,
         check: true,
@@ -447,6 +491,14 @@ export async function replaceKey(id: string, rawIndex: unknown, form: FormData) 
     kk.painted![i] = beatOf(q, kk, i) ?? "";
     kk.beats = staleKeys(q).length ? "" : beatsKey(q);
   });
+  done(id);
+}
+
+// Key 1 of an imported greybox video, painted after importClay set the keys (layout.ts).
+export async function paintImportedKey(id: string) {
+  const p = await load(id);
+  if (p.keyframes?.source !== "upload") throw new Error("Import a video first.");
+  await refine(id, [0]);
   done(id);
 }
 

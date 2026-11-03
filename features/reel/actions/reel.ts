@@ -12,6 +12,7 @@ import { allShots, getProject, projectDir, reelTake, updateProject, type Seam } 
 import { reelClips } from "../clips";
 import { seamPlan } from "../seams";
 import { clipVideo } from "../effects";
+import { reelCut } from "../reel-key";
 import { PYTHON } from "@/lib/python";
 
 const run = promisify(execFile);
@@ -60,13 +61,9 @@ const exists = (file: string) => access(file).then(() => true, () => false);
 export async function exportReel(id: string) {
   const p = await getProject(id);
   if (!p) throw new Error("Project not found.");
-  // Each picked take as the reel plays it: with its effect, when one is in use. Drafts never play.
-  const shots = allShots(p);
-  const clips = reelClips(p).filter((c) => reelTake(shots.find((s) => s.id === c.shot)?.shot)).map((c) => ({ ...c, video: clipVideo(id, c.video) }));
+  // Each picked take as the reel plays it, and the joins (reel-key.ts reelCut).
+  const { clips, joins, key } = reelCut(p);
   if (!clips.length) throw new Error("Pick a take in at least one shot first.");
-  // A join nobody chose is a fade (the reel's one join control, Order; Autopilot keeps it).
-  const joins = clips.slice(1).map((_, i) => p.reel?.joins[i] ?? "fade");
-  const key = JSON.stringify({ clips: clips.map((c) => c.video), joins });
   const plan = seamPlan(clips, joins, p.reel?.seams);
   await startJob(id, "reel", async (ctx) => {
     // Each seam join: the one made for this pair of clips, else a new one (only beside a changed pick).

@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleHelp, Clapperboard, Film, Gauge, Image as ImageIcon, LayoutGrid, Move3d, User } from "lucide-react";
+import { CircleHelp, Clapperboard, Film, FileVideo, Gauge, Image as ImageIcon, LayoutGrid, Move3d, User } from "lucide-react";
 import { useState } from "react";
 import Link from "next/link";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -47,6 +47,7 @@ export function TakeSteps(props: {
   onPaintFresh: () => void; // stop continuing the shot before, then paint Key 1 from the stage
   onPaintEnd: () => void;
   onRecordMove: () => void;
+  onImportMove: (video: File, key1?: File) => void; // a greybox video as the guide, and the user's own Key 1
   onShoot: () => void;
   onView?: (view: "stage" | "takes") => void; // a tour step shows the 3D stage or the takes first
 }) {
@@ -65,7 +66,7 @@ export function TakeSteps(props: {
   const steps = props.steps.flatMap((s) => (s.id === "key1" && !camera && !props.fromKey ? [] : s.id === "clay" && end ? [s, end] : [s]));
   const takeWaits = camera
     ? !ready("key1") ? "Paint Key 1 first" : !ready("clay") ? "Record the camera move first" : end && !endPainted ? "Paint the last key first" : null
-    : !ready("sheet") ? "Make the sheet on Person first" : props.fromKey && !ready("key1") ? "Paint Key 1 first" : null;
+    : !ready("sheet") ? "Make the sheet on Character first" : props.fromKey && !ready("key1") ? "Paint Key 1 first" : null;
 
   const action = (s: TakeStep) => {
     if (s.id === "key1" && s.seeded)
@@ -84,10 +85,31 @@ export function TakeSteps(props: {
       );
     if (s.id === "clay")
       return (
-        <Button data-tour="step-clay" size="sm" variant={ready("clay") ? "ghost" : "default"} disabled={props.busy || !ready("key1")} title={ready("key1") ? undefined : "Paint Key 1 first"} onClick={props.onRecordMove}>
-          <Move3d data-icon="inline-start" />
-          {ready("clay") ? "Record again" : "Record the move"}
-        </Button>
+        <span className="flex flex-wrap gap-1.5">
+          <Button data-tour="step-clay" size="sm" variant={ready("clay") ? "ghost" : "default"} disabled={props.busy || !ready("key1")} title={ready("key1") ? (s.detail?.startsWith("Imported") ? "Draws the move from the stage instead of your video" : undefined) : "Paint Key 1 first"} onClick={props.onRecordMove}>
+            <Move3d data-icon="inline-start" />
+            {ready("clay") ? "Record again" : "Record the move"}
+          </Button>
+          {/* A greybox playblast (Blender: grey, 24 fps, the shot's length) as the guide; pick an image
+              with it to use as Key 1, else its frame 0 is painted. */}
+          <label title="A grey 3D playblast (MP4, MOV or WebM, 24 fps, at least the shot's length) moves the camera and everyone. Pick an image with it to use as Key 1; else its first frame is painted." className={cn(buttonVariants({ size: "sm", variant: "ghost" }), props.busy ? "pointer-events-none opacity-50" : "cursor-pointer")}>
+            <FileVideo data-icon="inline-start" />
+            Import video
+            <input
+              type="file"
+              accept="video/mp4,video/quicktime,video/webm,image/png,image/jpeg,image/webp"
+              multiple
+              disabled={props.busy}
+              className="sr-only"
+              onChange={(e) => {
+                const files = [...(e.target.files ?? [])];
+                e.target.value = "";
+                const video = files.find((f) => f.type.startsWith("video/"));
+                if (video) props.onImportMove(video, files.find((f) => f.type.startsWith("image/")));
+              }}
+            />
+          </label>
+        </span>
       );
     if (s.id === "end")
       return (
@@ -100,14 +122,14 @@ export function TakeSteps(props: {
       return ready("sheet") ? null : (
         <Link data-tour="step-sheet" href={`/p/${props.projectId}/character#sheet`} className={buttonVariants({ size: "sm", variant: "default" })}>
           <LayoutGrid data-icon="inline-start" />
-          Make it on Person
+          Make it on Character
         </Link>
       );
     if (s.id === "take")
       return (
         <Button data-tour="step-take" size="sm" disabled={props.busy || !!takeWaits} title={takeWaits ?? undefined} onClick={props.onShoot}>
           {s.state === "running" ? <LoadingDots /> : <Clapperboard data-icon="inline-start" />}
-          Shoot {props.count} take{props.count === 1 ? "" : "s"}
+          Shot {props.count} take{props.count === 1 ? "" : "s"}
         </Button>
       );
     return null;

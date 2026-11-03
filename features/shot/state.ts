@@ -1,7 +1,7 @@
 import { frameCount, SIZES } from "@/lib/camera";
 import { mainInShot, placementStale, sceneKey, shotAssets } from "@/lib/progress";
 import type { CameraMove, ShotPreset, SizeId, Vec } from "@/lib/camera";
-import type { Project, ShotKind } from "@/lib/store";
+import type { LayoutClip, Project, ShotKind } from "@/lib/store";
 
 // What the Shots page and the take action both need to know about the active shot. Plain helpers
 // (not server actions), shared by app/p/[id]/shot/page.tsx and features/shot/actions/shot.ts.
@@ -10,6 +10,12 @@ import type { Project, ShotKind } from "@/lib/store";
 // may take its share of 10.5 MB (108 KB at 4 s, 44 KB at 10 s). A detailed stage made a fixed
 // 44 KB cap refuse every 4 s clip (05_submit demo).
 export const clayFrameMax = (frames: number) => Math.floor((10.5 * 1024 * 1024) / Math.max(1, frames));
+
+// Whether the clay clip guides a take of this length: a stage capture of today's stage (key, drawn
+// without the characters: bare), or an imported video (follows itself, not the stage). strict: the
+// exact length (the pair, the browser's capture check); else a longer clip is trimmed.
+export const clipCurrent = (c: LayoutClip | null | undefined, length: number, key: string | null, strict = false) =>
+  !!c && (strict ? c.frames === length : c.frames >= length) && (c.source === "upload" || (c.key === key && !!c.bare));
 
 // The placed asset a shot without the main character is about: the one it names, else the first shown.
 export function subjectOf(p: Project) {
@@ -47,7 +53,8 @@ export function keysProblem(p: Project, need: number[] = [0]): string | null {
   if (!p.camera || !k?.keys.length || need.some((i) => !k.keys[i])) return "Make the keyframes first.";
   if ((k.full ?? k.frames.at(-1)) !== frameCount(p.camera.seconds) - 1) return "The camera move changed since the keyframes were made: make them again.";
   if (placementStale(p) === "turnaround") return "Cut out the new turnaround on Scene first, then make the keyframes.";
-  if (k.key !== sceneKey(p)) return "The stage changed since the keyframes were made (someone moved, came or left, or the character was recut): make them again.";
+  // Key 1 from an imported video follows the video, not the stage.
+  if (k.source !== "upload" && k.key !== sceneKey(p)) return "The stage changed since the keyframes were made (someone moved, came or left, or the character was recut): make them again.";
   if (beatsStale(p)) return "What happens changed since the keyframes were painted: paint them again.";
   return null;
 }
@@ -63,7 +70,7 @@ export function keysNeeded(p: Project, o: { fromKey: boolean; toKey?: boolean; c
   const n = o.n ?? k?.raw.length ?? 1;
   if ((p.shot?.kind ?? suggestedKind(p)) === "character") return !o.fromKey ? [] : o.toKey && n > 1 ? [0, n - 1] : [0];
   const length = k?.full !== undefined ? k.frames.at(-1)! + 1 : p.camera ? frameCount(p.camera.seconds) : 0;
-  const clip = o.clay || (!!p.layout && p.layout.frames >= length && p.layout.key === sceneKey(p));
+  const clip = o.clay || clipCurrent(p.layout, length, sceneKey(p));
   return clip ? (o.toKey && n > 1 ? [0, n - 1] : [0]) : Array.from({ length: n }, (_, i) => i);
 }
 

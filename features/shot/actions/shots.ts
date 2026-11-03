@@ -239,7 +239,7 @@ export async function chainNext(id: string) {
   await updateProject(id, (q) => {
     idle(q);
     from = q.activeShot!;
-    if (!q.shot?.takes.length) throw new Error("Shoot a take first: the next shot starts on its last frame.");
+    if (!q.shot?.takes.length) throw new Error("Make a take first: the next shot starts on its last frame.");
     const runs = Object.keys(chainRun(q, from)).length;
     const camera = q.camera && structuredClone(q.camera);
     const kind = q.shot.kind;
@@ -345,10 +345,10 @@ export async function exampleShots(id: string) {
   if (!p) throw new Error("Project not found.");
   idle(p);
   const shots = allShots(p);
-  if (shots.some((s) => s.shot?.action || s.shot?.takes?.length || s.shot?.line)) throw new Error("The example starts on an empty Film.");
+  if (shots.some((s) => s.shot?.action || s.shot?.takes?.length || s.shot?.line)) throw new Error("The example starts on an empty Shot step.");
   const names = castNames(p);
   const two = ["main", ...(p.sceneAssets ?? []).filter((a) => a.kind === "character").map((a) => a.id)].slice(0, 2);
-  if (two.length < 2) throw new Error("The example needs two characters: put a second one on the stage in Place.");
+  if (two.length < 2) throw new Error("The example needs two characters: put a second one on the stage in Scene.");
   const ids = { A: two[0], B: two[1] };
   const say = (s: string) => s.replace(/\b[AB]\b/g, (k) => names.get(ids[k as "A" | "B"]) ?? k);
   for (const row of EXAMPLE) {

@@ -1,11 +1,13 @@
 import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
-import { reelClips, reelOrder } from "@/features/reel/clips";
-import { clipVideo, effectsOf } from "@/features/reel/effects";
+import { reelOrder } from "@/features/reel/clips";
+import { effectsOf } from "@/features/reel/effects";
+import { reelKey } from "@/features/reel/reel-key";
 import { AutopilotPanel } from "@/features/reel/components/autopilot";
 import { ReelStep } from "@/features/reel/components/reel-step";
 import { StepRail } from "@/features/wizard/components/step-rail";
-import { currentFill, stepStates } from "@/lib/progress";
+import { currentFill } from "@/lib/progress";
+import { wizardStates } from "@/features/wizard/states";
 import { allShots, getProject, reelTake } from "@/lib/store";
 
 async function Export({ params }: { params: Promise<{ id: string }> }) {
@@ -25,9 +27,8 @@ async function Export({ params }: { params: Promise<{ id: string }> }) {
     const seed = sf ? { frame: sf.frame, from: shots.find((x) => x.id === sf.shot)?.name ?? sf.shot, current: !!prev && sf.shot === prev.id && sf.take === prev.shot?.picked } : null;
     return { shot: s.id, name: s.name, video, draft, seed, effects: video ? effectsOf(id, video) : null, fxJob: project.jobs[`fx-${s.id}`] };
   });
-  const clips = reelClips(project).map((c) => ({ ...c, video: clipVideo(id, c.video) }));
   const joins = project.reel?.joins ?? [];
-  const key = JSON.stringify({ clips: clips.map((c) => c.video), joins: clips.slice(1).map((_, i) => joins[i] ?? "fade") });
+  const key = reelKey(project);
   const exp = project.reel?.export;
   // What autopilot needs to capture keyframes in the browser: the filled stage and where the
   // character stands (the same for every shot).
@@ -49,7 +50,7 @@ async function Export({ params }: { params: Promise<{ id: string }> }) {
       : null;
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 py-8">
-      <StepRail projectId={id} active="export" states={stepStates(project)} />
+      <StepRail projectId={id} active="export" states={wizardStates(project)} />
       <ReelStep
         autopilot={<AutopilotPanel projectId={id} joins={joins} shots={shots.map((s) => ({ id: s.id, name: s.name, move: s.camera ?? null }))} pilot={project.autopilot ?? null} scene={scene} />}
         projectId={id} rows={rows} joins={joins} export={exp ? { video: exp.video, seconds: exp.seconds, current: exp.key === key } : null} job={project.jobs.reel} />

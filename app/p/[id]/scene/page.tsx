@@ -1,8 +1,9 @@
 import { Suspense } from "react";
+import { wizardStates } from "@/features/wizard/states";
 import { notFound, redirect } from "next/navigation";
 import { SceneStep } from "@/features/scene/components/scene-step";
 import { StepRail } from "@/features/wizard/components/step-rail";
-import { characterImage, placementStale, stepStates, viewImage, viewsFor } from "@/lib/progress";
+import { characterImage, placementStale, viewImage, viewsFor } from "@/lib/progress";
 import { getProject } from "@/lib/store";
 
 async function Scene({ params }: { params: Promise<{ id: string }> }) {
@@ -12,7 +13,7 @@ async function Scene({ params }: { params: Promise<{ id: string }> }) {
   if (!project.character.doneAt) redirect(`/p/${id}/character`);
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 py-8">
-      <StepRail projectId={id} active="scene" states={stepStates(project)} />
+      <StepRail projectId={id} active="scene" states={wizardStates(project)} />
       <SceneStep
         projectId={id}
         set={project.set ?? null}

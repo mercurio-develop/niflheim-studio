@@ -148,19 +148,19 @@ export function TakesRail(props: {
             );
           })()}
           <div className="flex flex-wrap gap-1">
-            <Button data-tour="take-choose" size="sm" variant={i === picked ? "outline" : "default"} aria-pressed={i === picked} disabled={props.busy || t.draft || i === picked} onClick={() => choose(i)} title={t.draft ? "A draft is not chosen: shoot it full first" : "This take is the shot's: the reel plays it and the next shot starts on its last frame (Enter)"}>
+            <Button data-tour="take-choose" size="sm" variant={i === picked ? "outline" : "default"} aria-pressed={i === picked} disabled={props.busy || t.draft || i === picked} onClick={() => choose(i)} title={t.draft ? "A draft is not chosen: make it full first" : "This take is the shot's: the reel plays it and the next shot starts on its last frame (Enter)"}>
               <Check data-icon="inline-start" />
               {i === picked ? "Chosen" : "Choose"}
             </Button>
-            <Button size="sm" variant="ghost" disabled={!props.canShoot || !t.setup} onClick={() => props.onRecreate(i)} title={t.setup ? `Shoot it again: seed ${t.seed} and what it was made from (the camera stays as it is now)` : "An older take: it did not keep what it was made from"}>
+            <Button size="sm" variant="ghost" disabled={!props.canShoot || !t.setup} onClick={() => props.onRecreate(i)} title={t.setup ? `Make it again: seed ${t.seed} and what it was made from (the camera stays as it is now)` : "An older take: it did not keep what it was made from"}>
               <RotateCcw data-icon="inline-start" />
               Recreate
             </Button>
-            <Button size="sm" variant="ghost" disabled={n < 2} onClick={() => setCompare(true)} title={n < 2 ? "Shoot a second take to compare" : `Take ${two(i + 1)} and take ${two(other + 1)} at the same frame, side by side or as a wipe`}>
+            <Button size="sm" variant="ghost" disabled={n < 2} onClick={() => setCompare(true)} title={n < 2 ? "Make a second take to compare" : `Take ${two(i + 1)} and take ${two(other + 1)} at the same frame, side by side or as a wipe`}>
               <Columns2 data-icon="inline-start" />
               Compare
             </Button>
-            <Button size="sm" variant="ghost" disabled={!props.canShoot || !t.setup} onClick={() => props.onTryAgain(i)} title={t.setup ? "Shoot it again from what it was made from, on a new seed" : "An older take: it did not keep what it was made from"}>
+            <Button size="sm" variant="ghost" disabled={!props.canShoot || !t.setup} onClick={() => props.onTryAgain(i)} title={t.setup ? "Make it again from what it was made from, on a new seed" : "An older take: it did not keep what it was made from"}>
               <Dices data-icon="inline-start" />
               Try again
             </Button>
@@ -209,7 +209,7 @@ export function TakesRail(props: {
           <p className="text-[10px] text-muted-foreground">↑ ↓ flip · Enter chooses</p>
         </>
       ) : (
-        !props.running && <p className="text-xs text-muted-foreground">No takes yet. Shoot on the picture.</p>
+        !props.running && <p className="text-xs text-muted-foreground">No takes yet. Make one on the picture.</p>
       )}
       {props.error && <p className="text-xs text-destructive">{props.error}</p>}
       {compare && n > 1 && <Compare takes={takes} a={i} b={other} file={file} onClose={() => setCompare(false)} />}
@@ -226,7 +226,7 @@ function stepOf(detail: string, character: boolean, last: Step | null): Step {
   let x: RegExpExecArray | null;
   if ((x = /\((\d+) of (\d+)\)$/.exec(detail))) return { a: +x[1], b: +x[2] + 1 };
   if ((x = /^Pair (\d+) of (\d+)/.exec(detail))) return { a: +x[1], b: +x[2] };
-  if ((x = /^Shooting take (\d+) of (\d+)/.exec(detail))) return { a: pre + 2 * +x[1] - 1, b: pre + 2 * +x[2] };
+  if ((x = /^Making take (\d+) of (\d+)/.exec(detail))) return { a: pre + 2 * +x[1] - 1, b: pre + 2 * +x[2] };
   const b = last?.b ?? pre + 2;
   if ((x = /^Checking take (\d+)/.exec(detail))) return { a: pre + 2 * +x[1], b };
   if (/^Checking the take/.test(detail)) return { a: pre + 2, b };
@@ -240,7 +240,7 @@ const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60))
 // the queue (behind the keyframes it waits for, or on the GPU), step a/b, the time so far against
 // the usual, and Stop.
 export function PendingTake(props: { job: Job; character: boolean; waiting: boolean; expected: number; preview?: string; onStop: () => unknown }) {
-  const detail = props.job.detail ?? "Shooting the take";
+  const detail = props.job.detail ?? "Making the take";
   // The step, worked out again each time the line changes, from the step before.
   const [at, setAt] = useState<Step & { detail: string }>(() => ({ ...stepOf(detail, props.character, null), detail }));
   if (at.detail !== detail) setAt({ ...stepOf(detail, props.character, at), detail });

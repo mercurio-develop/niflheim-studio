@@ -90,10 +90,19 @@ export async function startRecord(p: Project, step: JobStep, cid = "c1"): Promis
 
 // Why a take of this kind cannot start, or null: a character take needs the drawn sheet on disk, a
 // camera take needs the stage keyframes on disk. Read from the project, before any Comfy call.
-export async function takeProblem(p: Project, kind: "character" | "camera", cid = "c1"): Promise<string | null> {
+// need: the keys the take reads (state.ts keysNeeded); only those must be there. A camera take with
+// today's clay clip reads Key 1 alone and leaves the last key unpainted: checking every key refused
+// it for good ("missing: keyframes[1]").
+export async function takeProblem(p: Project, kind: "character" | "camera", cid = "c1", need?: number[]): Promise<string | null> {
   if (kind === "character") {
     const drawn = p.shot?.sheet?.drawn ?? charOf(p, cid).sheet?.drawn;
     return drawn && (await exists(p.id, drawn)) ? null : "Make the character's sheet first (sheet.drawn is missing).";
+  }
+  if (need) {
+    const keys = p.keyframes?.keys ?? [];
+    const gone: string[] = [];
+    for (const i of need) if (!keys[i] || !(await exists(p.id, keys[i]!))) gone.push(keys[i] || `keyframes[${i}]`);
+    return gone.length || !need.length ? `Make the keyframes first (missing: ${gone.join(", ") || "keyframes"}).` : null;
   }
   const { missing } = await expect(p, "stage", cid);
   return missing.length ? `Make the keyframes first (missing: ${missing.join(", ")}).` : null;

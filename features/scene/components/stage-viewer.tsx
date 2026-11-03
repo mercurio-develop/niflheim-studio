@@ -26,6 +26,9 @@ import type { StageCamera } from "@/lib/stage-fill";
 // the shot's frame drawn over it, to frame a shot by eye. A double-click on the floor, in any mode,
 // gives the point (onFloorDouble): where to put a camera.
 const FOG = "#0d0c0b";
+// The orbit glides to a stop: three's default 0.05 kept it drifting about a second after the mouse
+// let go, so the view felt slow to answer. 0.2 stops in a few frames and still reads smooth.
+const DAMPING = 0.2;
 
 export type StagePoint = [number, number, number];
 export type StageLook = "painting" | "guide";
@@ -166,7 +169,7 @@ function Mesh(props: { settle?: number; url: string; camera?: StageCamera; fille
         <PerspectiveCamera key="free-camera" makeDefault fov={view.fov} near={0.05} far={view.far * 2} position={view.position} quaternion={view.quaternion} />
         <primitive object={scene} onDoubleClick={double} />
         {props.children}
-        <OrbitControls key="free-orbit" makeDefault enableZoom={zoom} target={view.target} minDistance={0.3} maxDistance={view.middle * 4} rotateSpeed={0.4} screenSpacePanning enableDamping />
+        <OrbitControls key="free-orbit" makeDefault enableZoom={zoom} target={view.target} minDistance={0.3} maxDistance={view.middle * 4} rotateSpeed={0.4} screenSpacePanning enableDamping dampingFactor={DAMPING} />
       </>
     );
   if (props.overview)
@@ -176,7 +179,7 @@ function Mesh(props: { settle?: number; url: string; camera?: StageCamera; fille
         <hemisphereLight args={["#ffffff", "#3a3631", 1.2]} />
         <primitive object={scene} onDoubleClick={double} />
         {props.children}
-        <OrbitControls key="over-orbit" makeDefault enableZoom={zoom} target={over.target} maxPolarAngle={Math.PI * 0.48} minDistance={1} maxDistance={view.middle * 4} rotateSpeed={0.5} enableDamping />
+        <OrbitControls key="over-orbit" makeDefault enableZoom={zoom} target={over.target} maxPolarAngle={Math.PI * 0.48} minDistance={1} maxDistance={view.middle * 4} rotateSpeed={0.5} enableDamping dampingFactor={DAMPING} />
       </>
     );
   return (
@@ -208,6 +211,7 @@ function Mesh(props: { settle?: number; url: string; camera?: StageCamera; fille
         enablePan={false}
         enableZoom={zoom}
         enableDamping
+        dampingFactor={DAMPING}
       />
     </>
   );

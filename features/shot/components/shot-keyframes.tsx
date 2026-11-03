@@ -16,6 +16,7 @@ import { saveMoments } from "../actions/moments";
 import { ClayClip } from "./clay-clip";
 import { KeyStrip } from "./key-strip";
 import { liveMove } from "../live-move";
+import { clipCurrent } from "../state";
 
 // The active shot's keyframes, made here from the Scene's stage, placement and camera move (moved
 // from Scene, decision 0010): the stage is captured off screen at each key pose and painted.
@@ -77,7 +78,7 @@ export function ShotKeyframes(props: { projectId: string; set: SetData | null; p
   };
   return (
     <div className="flex flex-col gap-3">
-      <ShotCapturer projectId={props.projectId} move={move} base={base} stageFor={stageFor} keysCurrent={!!props.keyframes && props.keyframes.key === key && props.keyframes.raw.length > 0 && (props.keyframes.full ?? props.keyframes.frames.at(-1)) === frameCount(move.seconds) - 1} clayCurrent={props.layout?.key === key && props.layout.frames === frameCount(move.seconds)} />
+      <ShotCapturer projectId={props.projectId} move={move} base={base} stageFor={stageFor} keysCurrent={!!props.keyframes && (props.keyframes.key === key || props.keyframes.source === "upload") && props.keyframes.raw.length > 0 && (props.keyframes.full ?? props.keyframes.frames.at(-1)) === frameCount(move.seconds) - 1} clayCurrent={clipCurrent(props.layout, frameCount(move.seconds), key, true)} />
       {props.continuity && <Continue projectId={props.projectId} {...props.continuity} busy={props.job?.status === "running"} />}
       <KeyStrip
         projectId={props.projectId}
@@ -92,7 +93,7 @@ export function ShotKeyframes(props: { projectId: string; set: SetData | null; p
         who={key}
         onKeys={setKeys}
       />
-      <ClayClip projectId={props.projectId} layout={props.layout} job={props.layoutJob} current={props.layout?.key === key} />
+      <ClayClip projectId={props.projectId} layout={props.layout} job={props.layoutJob} current={clipCurrent(props.layout, 0, key)} />
     </div>
   );
 }
@@ -163,7 +164,7 @@ function Continue(props: { projectId: string; from: string; hasTake: boolean; se
         </>
       ) : (
         <>
-          <p className="min-w-0 flex-1 text-sm text-muted-foreground">{props.hasTake ? `Start this shot where ${props.from} ends: its last frame, everyone where they stood.` : `${props.from} has no take yet: shoot one to continue from it.`}</p>
+          <p className="min-w-0 flex-1 text-sm text-muted-foreground">{props.hasTake ? `Start this shot where ${props.from} ends: its last frame, everyone where they stood.` : `${props.from} has no take yet: make one to continue from it.`}</p>
           <Button size="sm" variant="outline" disabled={!props.hasTake || pending || props.busy} onClick={() => act(() => continueFromPrevious(props.projectId))}>
             {pending ? <LoadingDots /> : <Link2 data-icon="inline-start" />}
             Start where {props.from} ends

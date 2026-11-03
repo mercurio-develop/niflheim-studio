@@ -18,7 +18,7 @@ export type ShotState = "running" | "chosen" | "takes" | "keys" | "empty";
 export type ShotListRow = { id: string; name: string; active: boolean; picked: boolean; key1: string | null; size: SizeId | null; line: string; state: ShotState; chosen: string | null };
 
 const STATES: Record<ShotState, { label: string; icon: typeof Circle; className?: string }> = {
-  running: { label: "Shooting", icon: LoaderCircle, className: "motion-safe:animate-spin text-foreground" },
+  running: { label: "Making", icon: LoaderCircle, className: "motion-safe:animate-spin text-foreground" },
   chosen: { label: "Take chosen", icon: CircleCheck, className: "text-primary" },
   takes: { label: "Takes, none chosen", icon: CircleDot },
   keys: { label: "Key 1 painted, no take yet", icon: Circle, className: "text-foreground" },
@@ -252,7 +252,7 @@ export function ShotList(props: { projectId: string; shots: ShotListRow[]; joins
           </JoinAnd>
         ))}
       </ol>
-      {/* The film: every chosen take in this order with these joins, one MP4 (Watch Reel plays it). */}
+      {/* The film: every chosen take in this order with these joins, one MP4 (the Reel step plays it). */}
       <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-card/40 p-2">
         <button type="button" disabled={busy || !chosen} onClick={makeFilm} title={chosen ? `Join the ${chosen} chosen take${chosen === 1 ? "" : "s"} in this order, with the joins above` : "Choose a take in a shot first"} className="flex items-center gap-1.5 rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground disabled:opacity-50">
           <Clapperboard className="size-3.5" />
@@ -261,7 +261,7 @@ export function ShotList(props: { projectId: string; shots: ShotListRow[]; joins
         <span className="min-w-0 flex-1 text-[11px] leading-snug text-muted-foreground">
           {made ? (
             <>
-              Joining it now. <Link href={`/p/${props.projectId}/export`} className="text-foreground underline underline-offset-2">Watch Reel</Link> plays it when it is done.
+              Joining it now. <Link href={`/p/${props.projectId}/export`} className="text-foreground underline underline-offset-2">Reel</Link> plays it when it is done.
             </>
           ) : (
             `${chosen} of ${order.length} shots chosen; a shot with no chosen take is left out.`
@@ -274,7 +274,7 @@ export function ShotList(props: { projectId: string; shots: ShotListRow[]; joins
           Shot
         </button>
         {active && (
-          <button type="button" disabled={busy || !props.hasTake} onClick={() => run(() => chainNext(props.projectId))} title={props.hasTake ? `A new shot after ${active.name} that starts on the last frame of its take` : "Shoot a take first: the next shot starts on its last frame"} className="flex items-center gap-1 rounded-full border border-dashed px-2.5 py-0.5 text-xs text-muted-foreground transition-colors hover:border-ring/60 hover:text-foreground disabled:opacity-50">
+          <button type="button" disabled={busy || !props.hasTake} onClick={() => run(() => chainNext(props.projectId))} title={props.hasTake ? `A new shot after ${active.name} that starts on the last frame of its take` : "Make a take first: the next shot starts on its last frame"} className="flex items-center gap-1 rounded-full border border-dashed px-2.5 py-0.5 text-xs text-muted-foreground transition-colors hover:border-ring/60 hover:text-foreground disabled:opacity-50">
             <Link2 className="size-3" />
             Next shot from its last frame
           </button>

@@ -136,8 +136,8 @@ export function JoinedPlayer(props: { clips: JoinedClip[]; file: (f: string) => 
 
   return (
     <div className={cn("relative aspect-[768/448] w-full overflow-hidden rounded-lg border bg-black", props.className)}>
-      <video ref={one} playsInline preload="auto" className="absolute inset-0 size-full object-contain" style={{ opacity: 0 }} />
-      <video ref={two} playsInline preload="auto" className="absolute inset-0 size-full object-contain" style={{ opacity: 0 }} />
+      <video ref={one} data-play-group="reel" playsInline preload="auto" className="absolute inset-0 size-full object-contain" style={{ opacity: 0 }} />
+      <video ref={two} data-play-group="reel" playsInline preload="auto" className="absolute inset-0 size-full object-contain" style={{ opacity: 0 }} />
       <span className="absolute top-1.5 left-1.5 z-10 rounded-full border bg-background/80 px-1.5 font-mono text-[10px] leading-4 text-foreground">{now ?? "end"}</span>
       {!now && (
         <button type="button" onClick={() => setRun((n) => n + 1)} className="absolute inset-0 z-10 flex items-center justify-center font-mono text-xs text-foreground">
