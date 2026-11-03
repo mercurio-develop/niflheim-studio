@@ -1,6 +1,8 @@
 "use server";
 
 import path from "node:path";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -8,13 +10,16 @@ import { BEAT_NAMES, focusPhrase, keyBeats, keyFrames, momentsOf, placeAt, type 
 import { runWorkflow } from "@/lib/comfy";
 import { startJob } from "@/lib/jobs";
 import { mainInShot, sceneKey, shotAssets } from "@/lib/progress";
-import { getProject, projectDir, updateProject, type CharacterPose, type Keyframes, type Project } from "@/lib/store";
+import { allShots, getProject, projectDir, updateProject, type CharacterPose, type Keyframes, type Project } from "@/lib/store";
+import { PYTHON } from "@/lib/python";
 import { styleById } from "@/lib/styles";
 import { asShot, beatsKey, subjectOf } from "../state";
 import { faceFixable, faceOn, faceReference, matchFace } from "../face";
 import { nameInCaption, whoOf } from "../ingredients";
 
 // Another character stands on the stage: a caption's creature may be them, so it is left as said.
+const runFile = promisify(execFile);
+const LAST_FRAME = path.join(/* turbopackIgnore: true */ process.cwd(), "scripts", "last_frame.py");
 const alongside = (p: Project) => (p.sceneAssets ?? []).some((a) => a.kind === "character" && a.at);
 
 const abs = (id: string, f: string) => path.join(projectDir(id), f);
@@ -386,6 +391,61 @@ export async function setKeyBeats(id: string, rawMap: unknown) {
     const after = notePainted(q);
     k.beatAt = map.map((b, i) => (i ? b : null));
     after?.();
+  });
+  done(id);
+}
+
+// Swap: Key 1 and the last key trade pictures (painted or not, with their captures and captions);
+// the frames and the beats stay where they are, so the take starts on what was its end. Each moved
+// picture counts as painted with the beat its new place shows: it is chosen, not out of date.
+export async function swapKeys(id: string) {
+  await updateProject(id, (q) => {
+    const k = q.keyframes;
+    if (!k || k.raw.length < 2) throw new Error("There are no two keys to swap.");
+    if (q.jobs.keyframes?.status === "running") throw new Error("A key is still being painted; wait for it first.");
+    notePainted(q);
+    const last = k.raw.length - 1;
+    for (const list of [k.raw, k.keys, k.captions, k.painted] as unknown[][]) if (list) [list[0], list[last]] = [list[last], list[0]];
+    for (const i of [0, last]) if (k.keys[i]) k.painted![i] = beatOf(q, k, i) ?? "";
+    k.beats = staleKeys(q).length ? "" : beatsKey(q);
+  });
+  done(id);
+}
+
+// Replace: a key's picture is the user's own (an upload) or the last frame of another shot's
+// chosen take (else its newest). The stage capture stays, so the dice can paint the key again
+// from it; the new picture counts as painted with its beat, with no caption until it is painted.
+const Picture = z.instanceof(File).refine((f) => ["image/png", "image/jpeg", "image/webp"].includes(f.type) && f.size < 10 * 1024 * 1024, "Use a PNG, JPEG or WebP under 10 MB.");
+const ShotId = z.string().regex(/^s\d{1,3}$/);
+export async function replaceKey(id: string, rawIndex: unknown, form: FormData) {
+  const i = z.number().int().min(0).max(8).parse(rawIndex);
+  const p = await load(id);
+  const k = p.keyframes;
+  if (!k?.raw[i]) throw new Error("No such key.");
+  if (p.jobs.keyframes?.status === "running") throw new Error("A key is still being painted; wait for it first.");
+  const from = form.get("from");
+  const stem = path.join(path.dirname(abs(id, k.raw[i])), `key-${String(k.frames[i]).padStart(3, "0")}-replaced-${Date.now().toString(36)}`);
+  let file: string;
+  if (typeof from === "string" && from) {
+    const src = allShots(p).find((s) => s.id === ShotId.parse(from));
+    const takes = src?.shot?.takes ?? [];
+    if (!src || !takes.length) throw new Error("That shot has no take yet.");
+    file = `${stem}.png`;
+    await runFile(PYTHON, ["-I", LAST_FRAME, abs(id, takes[src.shot?.picked ?? takes.length - 1].video), file]);
+  } else {
+    const pic = Picture.parse(form.get("picture"));
+    file = `${stem}.${pic.type === "image/jpeg" ? "jpg" : pic.type.slice(6)}`;
+    await writeFile(file, Buffer.from(await pic.arrayBuffer()));
+  }
+  await updateProject(id, (q) => {
+    const kk = q.keyframes;
+    if (!kk || kk.raw[i] !== k.raw[i]) throw new Error("The keys changed; try again.");
+    notePainted(q);
+    kk.keys[i] = rel(id, file);
+    kk.captions ??= kk.raw.map(() => null);
+    kk.captions[i] = null;
+    kk.painted![i] = beatOf(q, kk, i) ?? "";
+    kk.beats = staleKeys(q).length ? "" : beatsKey(q);
   });
   done(id);
 }

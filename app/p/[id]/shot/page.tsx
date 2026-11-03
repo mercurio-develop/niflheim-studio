@@ -92,7 +92,7 @@ async function Shot({ params }: { params: Promise<{ id: string }> }) {
         steps={takeSteps(project)}
         keysRunning={["keyframes", "stage", "layout", "shotsheet"].some((j) => project.jobs[j]?.status === "running")}
         cameraPanel={<ShotCamera projectId={id} set={project.set ?? null} placement={project.stage ?? null} camera={project.camera ?? null} blocks={project.blocks ?? []} assets={shotAssets(project)} poses={project.poses ?? []} noMain={!mainInShot(project)} />}
-        keyPanel={<ShotKeyframes projectId={id} set={project.set ?? null} placement={project.stage ?? null} camera={project.camera ?? null} keyframes={k ?? null} blocks={project.blocks ?? []} assets={shotAssets(project)} poses={project.poses ?? []} job={project.jobs.keyframes} continuity={continuity} layout={project.layout ?? null} layoutJob={project.jobs.layout} beatsChanged={beatsStale(project)} noMain={!mainInShot(project)} canCut={(project.shot?.kind ?? suggestedKind(project)) === "camera"} />}
+        keyPanel={<ShotKeyframes projectId={id} set={project.set ?? null} placement={project.stage ?? null} camera={project.camera ?? null} keyframes={k ?? null} blocks={project.blocks ?? []} assets={shotAssets(project)} poses={project.poses ?? []} job={project.jobs.keyframes} continuity={continuity} layout={project.layout ?? null} layoutJob={project.jobs.layout} beatsChanged={beatsStale(project)} noMain={!mainInShot(project)} canCut={(project.shot?.kind ?? suggestedKind(project)) === "camera"} others={allShots(project).filter((s) => !s.active && s.shot?.takes.length).map((s) => ({ id: s.id, name: s.name }))} />}
       />
       <NextBar
         back={{ href: `/p/${id}/scene`, label: "Place" }}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useContext, useEffect, useOptimistic, useRef, useState, useTransition } from "react";
-import { Dices, Play, Plus, ScanFace, Scissors, Square, X } from "lucide-react";
+import { ArrowLeftRight, Dices, ImageUp, Play, Plus, ScanFace, Scissors, Square, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { FadeImage } from "@/components/fade-image";
 import { Textarea } from "@/components/ui/textarea";
@@ -10,7 +10,7 @@ import { JobStatus } from "@/features/wizard/components/job-status";
 import { BEAT_NAMES, FPS, keyBeats, type BeatName } from "@/lib/camera";
 import type { Job, Keyframes } from "@/lib/store";
 import { cn } from "@/lib/utils";
-import { cutKeys, fixKeyFace, keyHasFace, keyLine, rerollKey, saveCaption, setKeyBeats, uncutKeys } from "../actions/keyframes";
+import { cutKeys, fixKeyFace, keyHasFace, keyLine, replaceKey, rerollKey, saveCaption, setKeyBeats, swapKeys, uncutKeys } from "../actions/keyframes";
 import { inShotNames, savedOff } from "../actions/shot";
 import { ShotFrameContext } from "./shot-camera";
 
@@ -30,7 +30,8 @@ const says = (w: string, text: string) => new RegExp(`\\b${w.replace(/[.*+?^${}(
 // A painted key whose Florence line names someone who is off (a barrel-only key that still shows the
 // fox) is marked with that name on its frame; a tap on the frame flips that key between the stage
 // capture and the painted frame.
-export function KeyStrip(props: { projectId: string; keyframes: Keyframes | null; current: boolean; beatsChanged?: boolean; canCut?: boolean; frames: number[]; length: number; job?: Job; who?: string; onKeys?: (frames: number[]) => Promise<unknown> }) {
+// others: the shots with a take, whose last frame can replace a key.
+export function KeyStrip(props: { projectId: string; keyframes: Keyframes | null; current: boolean; beatsChanged?: boolean; canCut?: boolean; frames: number[]; length: number; job?: Job; who?: string; onKeys?: (frames: number[]) => Promise<unknown>; others?: { id: string; name: string }[] }) {
   const k = props.keyframes;
   const frameCtx = useContext(ShotFrameContext);
   const beats = frameCtx?.beats;
@@ -169,6 +170,12 @@ export function KeyStrip(props: { projectId: string; keyframes: Keyframes | null
                 Painted
               </button>
             </div>
+            {k.raw.length > 1 && (
+              <Button size="sm" variant="outline" disabled={busy} onClick={() => act(() => swapKeys(props.projectId))} title="Key 1 and the last key trade pictures: the take starts where it ended">
+                <ArrowLeftRight data-icon="inline-start" />
+                Swap first and last
+              </Button>
+            )}
             <Button size="sm" variant="outline" onClick={playing ? stop : play} title="The keys cross-faded at their frames, 24 fps: a quick look before a take">
               {playing ? <Square data-icon="inline-start" /> : <Play data-icon="inline-start" />}
               {playing ? "Stop" : "Play"}
@@ -275,6 +282,49 @@ export function KeyStrip(props: { projectId: string; keyframes: Keyframes | null
                     Shows {shows.join(", ")}, who is off: Shoot waits. Paint it again (the dice) or fix Florence&apos;s line below if it is wrong.
                   </p>
                 )}
+                {/* Replace: the user's own picture, or the last frame of another shot's take. */}
+                {i >= 0 && raw && !running && (
+                  <div className="flex flex-wrap items-center gap-1">
+                    <label className={cn("inline-flex h-7 cursor-pointer items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground hover:bg-card hover:text-foreground", busy && "pointer-events-none opacity-50")} title={`Put your own picture in key ${n + 1}`}>
+                      <ImageUp className="size-3.5" />
+                      Replace
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        className="sr-only"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          e.target.value = "";
+                          if (!f) return;
+                          const form = new FormData();
+                          form.set("picture", f);
+                          act(() => replaceKey(props.projectId, i, form));
+                        }}
+                      />
+                    </label>
+                    {!!props.others?.length && (
+                      <select
+                        aria-label={`Key ${n + 1} from another shot's last frame`}
+                        disabled={busy}
+                        value=""
+                        onChange={(e) => {
+                          if (!e.target.value) return;
+                          const form = new FormData();
+                          form.set("from", e.target.value);
+                          act(() => replaceKey(props.projectId, i, form));
+                        }}
+                        className="h-7 max-w-36 rounded-md border bg-transparent px-1 text-xs text-muted-foreground"
+                      >
+                        <option value="">Last frame of…</option>
+                        {props.others.map((o) => (
+                          <option key={o.id} value={o.id}>
+                            {o.name}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
+                )}
                 {i >= 0 && raw && !key && !running && (
                   <div className="flex items-center gap-1.5">
                     <Button size="icon-xs" variant="outline" aria-label={`Paint key ${n + 1}`} title="Paint this key from its stage capture" disabled={busy} onClick={() => act(() => rerollKey(props.projectId, i))}>
@@ -287,7 +337,7 @@ export function KeyStrip(props: { projectId: string; keyframes: Keyframes | null
                   <>
                     <KeyCaption key={`${raw}-${k!.captions?.[i] ?? ""}`} text={k!.captions?.[i] ?? ""} frame={f} disabled={busy} onSave={(t) => act(() => saveCaption(props.projectId, i, t))} />
                     <div className="flex flex-wrap gap-1">
-                      <Button size="icon-xs" variant="outline" aria-label={`Paint key ${n + 1} again`} title="Paint this key again with a new seed" disabled={busy} onClick={() => act(() => rerollKey(props.projectId, i))}>
+                      <Button size="icon-xs" variant="outline" aria-label={`Paint key ${n + 1} again`} title="Repaint this key with a new seed" disabled={busy} onClick={() => act(() => rerollKey(props.projectId, i))}>
                         <Dices />
                       </Button>
                       {face && (

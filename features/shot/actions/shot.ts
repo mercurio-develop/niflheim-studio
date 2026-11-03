@@ -381,6 +381,12 @@ export async function oneShot(id: string, form: FormData, raw: unknown) {
   if (clay) await saveClay(id, form);
   const q = form.has("key0") ? null : await getProject(id);
   if (q && beatsStale(q) && ((q.shot?.kind ?? suggestedKind(q)) === "camera" || input.fromKey)) await repaintKeys(id);
+  // A key the take reads that is still only a capture (swapped in, or never painted) is painted now.
+  const r = q && (await getProject(id));
+  if (r?.keyframes && r.jobs.keyframes?.status !== "running" && ((r.shot?.kind ?? suggestedKind(r)) === "camera" || input.fromKey)) {
+    const missing = keysNeeded(r, { fromKey: input.fromKey, toKey: input.toKey, clay }).filter((i) => r.keyframes!.raw[i] && !r.keyframes!.keys[i]);
+    if (missing.length) await paintKeys(id, missing);
+  }
   // Stop after the keyframes: they are painted (as their own job) for you to check before shooting.
   if (input.keysOnly) return done(id);
   await shot(id, input, true);
