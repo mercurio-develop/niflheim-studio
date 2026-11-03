@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { ArrowRight, ChevronLeft, ChevronRight, Maximize2, Pencil, RefreshCw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ImageCard, PromptFold } from "@/components/ui/image-card";
 import { FadeImage } from "@/components/fade-image";
 import { ImageViewer } from "@/components/image-viewer";
 import { LoadingDots } from "@/components/loading-dots";
@@ -213,38 +214,43 @@ export function TurnaroundSections(props: {
               const stack = props.views[v.id];
               const fixing = editBusy(v.id);
               return (
-                <li key={v.id} className="nifl-enter flex flex-col gap-2" style={{ "--i": i } as React.CSSProperties}>
-                  <div data-land className={cn("relative overflow-hidden rounded-xl border bg-card", !img && "bg-card/40", !props.fresh && img && "opacity-60")}>
-                    {img ? (
-                      <FadeImage key={img} src={file(img)} alt={`${v.label} view`} className="aspect-[7/9] w-full object-cover" />
-                    ) : (
-                      <div className={cn("flex aspect-[7/9] w-full items-center justify-center text-xs text-muted-foreground", waiting(i) && "nifl-loading")}>{waiting(i) ? "" : "Not painted yet"}</div>
-                    )}
-                    {img && waiting(i) && (
-                      <div aria-hidden className="absolute inset-0 flex items-center justify-center bg-background/55 text-primary backdrop-blur-[1px]">
-                        <LoadingDots className="scale-150" />
-                      </div>
-                    )}
-                    {img && !busy && (
-                      <button
-                        type="button"
-                        onClick={() => setSeeing(v.id)}
-                        aria-label={`See the ${v.label.toLowerCase()} view full screen`}
-                        className="absolute top-2 right-2 flex size-7 items-center justify-center rounded-md border bg-background/75 text-muted-foreground backdrop-blur transition-colors hover:text-foreground"
-                      >
-                        <Maximize2 className="size-3.5" />
-                      </button>
-                    )}
-                    {busy && j && (
-                      <FogLoader className="absolute inset-0" compact message={`Painting the ${v.label.toLowerCase()}`} startedAt={j.startedAt} expected={PER_VIEW} onCancel={() => cancelTurnaround(props.projectId, `view:${v.id}`, props.cid)} />
-                    )}
-                  </div>
-                  <div className="flex flex-wrap items-center justify-between gap-x-2">
-                    <span className="flex items-baseline gap-1.5 text-sm">
-                      {v.label}
-                      {stack && stack.versions.length > 1 && <span className="font-mono text-[11px] text-muted-foreground">v{stack.current + 1}/{stack.versions.length}</span>}
-                    </span>
-                    <span className="-ml-2 flex flex-wrap items-center">
+                <ImageCard
+                  key={v.id}
+                  className="nifl-enter"
+                  style={{ "--i": i } as React.CSSProperties}
+                  land
+                  mediaClassName={cn(!img && "bg-card/40", !props.fresh && img && "opacity-60")}
+                  media={
+                    <>
+                      {img ? (
+                        <FadeImage key={img} src={file(img)} alt={`${v.label} view`} className="aspect-[7/9] w-full object-cover" />
+                      ) : (
+                        <div className={cn("flex aspect-[7/9] w-full items-center justify-center text-xs text-muted-foreground", waiting(i) && "nifl-loading")}>{waiting(i) ? "" : "Not painted yet"}</div>
+                      )}
+                      {img && waiting(i) && (
+                        <div aria-hidden className="absolute inset-0 flex items-center justify-center bg-background/55 text-primary backdrop-blur-[1px]">
+                          <LoadingDots className="scale-150" />
+                        </div>
+                      )}
+                      {img && !busy && (
+                        <button
+                          type="button"
+                          onClick={() => setSeeing(v.id)}
+                          aria-label={`See the ${v.label.toLowerCase()} view full screen`}
+                          className="absolute top-2 right-2 flex size-7 items-center justify-center rounded-md border bg-background/75 text-muted-foreground backdrop-blur transition-colors hover:text-foreground"
+                        >
+                          <Maximize2 className="size-3.5" />
+                        </button>
+                      )}
+                      {busy && j && (
+                        <FogLoader className="absolute inset-0" compact message={`Painting the ${v.label.toLowerCase()}`} startedAt={j.startedAt} expected={PER_VIEW} onCancel={() => cancelTurnaround(props.projectId, `view:${v.id}`, props.cid)} />
+                      )}
+                    </>
+                  }
+                  title={v.label}
+                  meta={stack && stack.versions.length > 1 ? `v${stack.current + 1}/${stack.versions.length}` : null}
+                  actions={
+                    <>
                       <Button variant="ghost" size="sm" disabled={props.locked || blocked || busy || fixing || !props.options || (v.id !== "front" && !image("front"))} onClick={() => start(() => generateView(props.projectId, v.id, props.cid, edited[v.id] === built(v.id) ? undefined : edited[v.id]).then(() => reset(v.id)).catch(fail))}>
                         <RefreshCw data-icon="inline-start" />
                         Again
@@ -253,29 +259,21 @@ export function TurnaroundSections(props: {
                         <Pencil data-icon="inline-start" />
                         Fix
                       </Button>
-                    </span>
-                  </div>
-                  {props.options && (
-                    <details className="text-xs">
-                      <summary className="cursor-pointer text-muted-foreground hover:text-foreground">Prompt</summary>
-                      <div className="mt-2 flex flex-col gap-2">
-                        <textarea
-                          aria-label={`Prompt for the ${v.label.toLowerCase()} view`}
-                          rows={6}
-                          value={edited[v.id] ?? built(v.id)}
-                          onChange={(e) => setEdited((m) => ({ ...m, [v.id]: e.target.value }))}
-                          className="w-full resize-y rounded-md border bg-background px-2 py-1.5 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                        />
-                        {edited[v.id] !== undefined && edited[v.id] !== built(v.id) && (
-                          <Button variant="ghost" size="sm" className="self-start" onClick={() => reset(v.id)}>
-                            Reset
-                          </Button>
-                        )}
-                      </div>
-                    </details>
-                  )}
-                  {j?.status === "error" && <p className="text-xs text-destructive">{j.error}</p>}
-                </li>
+                    </>
+                  }
+                  footer={
+                    props.options && (
+                      <PromptFold
+                        label={`Prompt for the ${v.label.toLowerCase()} view`}
+                        value={edited[v.id] ?? built(v.id)}
+                        onChange={(text) => setEdited((m) => ({ ...m, [v.id]: text }))}
+                        onReset={() => reset(v.id)}
+                        changed={edited[v.id] !== undefined && edited[v.id] !== built(v.id)}
+                      />
+                    )
+                  }
+                  error={j?.status === "error" ? j.error : null}
+                />
               );
             })}
           </ol>

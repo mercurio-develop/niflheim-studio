@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { Plus, RefreshCw, Square, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ImageCard, PromptFold } from "@/components/ui/image-card";
 import { FadeImage } from "@/components/fade-image";
 import { ImageViewer } from "@/components/image-viewer";
 import { LoadingDots } from "@/components/loading-dots";
@@ -131,21 +132,25 @@ export function PosesPanel(props: { projectId: string; poses: CharacterPose[]; j
                 const k = `${p.id}:${v}`;
                 const ed = edits[k];
                 return (
-                  <li key={v} className="flex flex-col gap-1">
-                    <div className={cn("relative overflow-hidden rounded-xl border bg-card", !img && "bg-card/40")}>
-                      {img ? (
-                        <button type="button" aria-label={`Open ${p.label}, ${VIEW_LABEL[v]} full screen`} onClick={() => setViewing({ src: file(img), label: `${p.label} · ${VIEW_LABEL[v]}` })} className="block w-full cursor-zoom-in">
-                          <FadeImage key={img} src={file(img)} alt={`${p.label}, ${VIEW_LABEL[v]}`} className="aspect-[7/9] w-full object-cover" />
-                        </button>
-                      ) : (
-                        <div className={cn("flex aspect-[7/9] w-full items-center justify-center text-xs text-muted-foreground", painting && "nifl-loading")}>{painting ? "" : "Not painted yet"}</div>
-                      )}
-                      {busy && j && (
-                        <FogLoader className="absolute inset-0" compact message={`Painting the ${VIEW_LABEL[v].toLowerCase()}`} startedAt={j.startedAt} expected={PER_VIEW} onCancel={() => cancelPose(props.projectId, p.id, props.cid, v)} />
-                      )}
-                    </div>
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="text-xs">{VIEW_LABEL[v]}</span>
+                  <ImageCard
+                    key={v}
+                    mediaClassName={cn(!img && "bg-card/40")}
+                    media={
+                      <>
+                        {img ? (
+                          <button type="button" aria-label={`Open ${p.label}, ${VIEW_LABEL[v]} full screen`} onClick={() => setViewing({ src: file(img), label: `${p.label} · ${VIEW_LABEL[v]}` })} className="block w-full cursor-zoom-in">
+                            <FadeImage key={img} src={file(img)} alt={`${p.label}, ${VIEW_LABEL[v]}`} className="aspect-[7/9] w-full object-cover" />
+                          </button>
+                        ) : (
+                          <div className={cn("flex aspect-[7/9] w-full items-center justify-center text-xs text-muted-foreground", painting && "nifl-loading")}>{painting ? "" : "Not painted yet"}</div>
+                        )}
+                        {busy && j && (
+                          <FogLoader className="absolute inset-0" compact message={`Painting the ${VIEW_LABEL[v].toLowerCase()}`} startedAt={j.startedAt} expected={PER_VIEW} onCancel={() => cancelPose(props.projectId, p.id, props.cid, v)} />
+                        )}
+                      </>
+                    }
+                    title={VIEW_LABEL[v]}
+                    actions={
                       <Button
                         variant="ghost"
                         size="sm"
@@ -160,22 +165,22 @@ export function PosesPanel(props: { projectId: string; poses: CharacterPose[]; j
                         <RefreshCw data-icon="inline-start" />
                         Again
                       </Button>
-                    </div>
-                    <div className="flex flex-col gap-1">
-                      <button type="button" aria-expanded={!!ed} disabled={painting} onClick={() => (ed ? closePrompt(k) : openPrompt(p.id, v))} className="self-start text-xs text-muted-foreground hover:text-foreground disabled:opacity-50">
-                        {ed ? "Hide prompt" : "Prompt"}
-                      </button>
-                      {ed && (
-                        <>
-                          <textarea aria-label={`Prompt for ${p.label}, ${VIEW_LABEL[v]}`} value={ed.text} rows={8} onChange={(e) => setEdits((all) => ({ ...all, [k]: { ...ed, text: e.target.value } }))} className="w-full rounded-md border bg-transparent p-2 text-xs" />
-                          <Button variant="ghost" size="sm" className="self-start" disabled={ed.text === ed.built} onClick={() => setEdits((all) => ({ ...all, [k]: { ...ed, text: ed.built } }))}>
-                            Reset
-                          </Button>
-                        </>
-                      )}
-                    </div>
-                    {j?.status === "error" && <p className="text-xs text-destructive">{j.error}</p>}
-                  </li>
+                    }
+                    footer={
+                      <PromptFold
+                        label={`Prompt for ${p.label}, ${VIEW_LABEL[v]}`}
+                        value={ed?.text}
+                        onChange={(text) => ed && setEdits((all) => ({ ...all, [k]: { ...ed, text } }))}
+                        onReset={() => ed && setEdits((all) => ({ ...all, [k]: { ...ed, text: ed.built } }))}
+                        changed={!!ed && ed.text !== ed.built}
+                        open={!!ed}
+                        onToggle={() => (ed ? closePrompt(k) : openPrompt(p.id, v))}
+                        disabled={painting}
+                        rows={8}
+                      />
+                    }
+                    error={j?.status === "error" ? j.error : null}
+                  />
                 );
               })}
             </ol>
