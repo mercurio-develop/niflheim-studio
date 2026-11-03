@@ -11,6 +11,7 @@ import { JobPoller } from "@/features/wizard/components/job-poller";
 import type { Job, Join, Keyframes, Shot, ShotKind, TakeSetup } from "@/lib/store";
 import { goodTake } from "@/lib/score";
 import { paintKeys } from "../actions/keyframes";
+import { stopContinuing } from "../actions/continuity";
 import { addExpression, cancelShot, chainSegments, deleteTake, pickTake, oneShot as oneShotAction, removeExpression, saveBeats, saveLine, inShotNames, setInShot, setShotKind } from "../actions/shot";
 import { clayFrameMax, shootMissing } from "../state";
 import { shotCapturer, useCanCapture } from "./shot-keyframes";
@@ -167,8 +168,10 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
   // One step of How do you want to make the take: Key 1 (the keys drawn from the stage) or the camera
   // move (the clay clip), drawn again in the browser even when current, painted or joined on the
   // server, and nothing shot (keysOnly).
-  const makePart = (what: "keys" | "clay") =>
+  const makePart = (what: "keys" | "clay", fresh = false) =>
     run(async () => {
+      // Fresh: the shot stops starting on the shot before's last frame, so Key 1 is painted from the stage.
+      if (fresh) await stopContinuing(props.projectId);
       const c = shotCapturer();
       if (!c) throw new Error("Build the scene first: a stage, the character standing in it and a camera move.");
       const form = new FormData();
@@ -570,6 +573,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
             phase={phase}
             count={count}
             onPaintKey={() => makePart("keys")}
+            onPaintFresh={() => makePart("keys", true)}
             onPaintEnd={paintEnd}
             onRecordMove={() => makePart("clay")}
             onShoot={() => generate(count)}

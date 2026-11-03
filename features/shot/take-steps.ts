@@ -10,7 +10,8 @@ import { keysProblem, suggestedKind } from "./state";
 // steadiest picked. A character take: the sheet (Ingredients), Key 1 when the take starts from it,
 // then the take and the check. Plain data, built on the server from project.json.
 export type TakeStepState = "done" | "stale" | "running" | "todo";
-export type TakeStep = { id: string; title: string; what: string; state: TakeStepState; detail?: string; image?: string; video?: string };
+// seeded: Key 1 is the last frame of the shot this one continues, not painted from the stage.
+export type TakeStep = { id: string; title: string; what: string; state: TakeStepState; detail?: string; image?: string; video?: string; seeded?: boolean };
 
 export function takeSteps(p: Project): TakeStep[] {
   const kind = p.shot?.kind ?? suggestedKind(p);
@@ -28,6 +29,7 @@ export function takeSteps(p: Project): TakeStep[] {
     state: keyRun ? "running" : !key1 ? "todo" : p.seededFrom && !k?.keys[0] ? "done" : keysProblem(p, [0]) ? "stale" : "done",
     detail: keyRun,
     image: key1 ?? k?.raw[0],
+    seeded: !!p.seededFrom,
   };
   const takes = p.shot?.takes ?? [];
   const last = takes.at(-1);

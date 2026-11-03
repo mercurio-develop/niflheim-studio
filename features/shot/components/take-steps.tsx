@@ -44,6 +44,7 @@ export function TakeSteps(props: {
   phase: string | null;
   count: number;
   onPaintKey: () => void;
+  onPaintFresh: () => void; // stop continuing the shot before, then paint Key 1 from the stage
   onPaintEnd: () => void;
   onRecordMove: () => void;
   onShoot: () => void;
@@ -67,6 +68,13 @@ export function TakeSteps(props: {
     : !ready("sheet") ? "Make the sheet on Person first" : props.fromKey && !ready("key1") ? "Paint Key 1 first" : null;
 
   const action = (s: TakeStep) => {
+    if (s.id === "key1" && s.seeded)
+      return (
+        <Button data-tour="step-key1" size="sm" variant="outline" disabled={props.busy} onClick={props.onPaintFresh} title="Key 1 is now the last frame of the shot before. This stops continuing it and paints Key 1 from the stage, with the pose and camera you set.">
+          <ImageIcon data-icon="inline-start" />
+          Paint from the stage
+        </Button>
+      );
     if (s.id === "key1")
       return (
         <Button data-tour="step-key1" size="sm" variant={ready("key1") ? "ghost" : "default"} disabled={props.busy} onClick={props.onPaintKey}>

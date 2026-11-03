@@ -136,6 +136,9 @@ export async function deleteShot(id: string, raw: unknown) {
       load(q, next);
     } else delete q.stash?.[shot];
     q.shots = q.shots!.filter((s) => s.id !== shot);
+    // A shot that continued the removed one starts on its own again.
+    if (q.seededFrom?.shot === shot) delete q.seededFrom;
+    for (const d of Object.values(q.stash ?? {})) if (d.seededFrom?.shot === shot) delete d.seededFrom;
   });
   done(id);
 }

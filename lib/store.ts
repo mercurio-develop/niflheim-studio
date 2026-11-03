@@ -352,6 +352,10 @@ function normalize(p: Project): Project {
   }
   p.activeShot ??= p.shots[0].id;
   p.stash ??= {};
+  // A shot that continued one since removed starts on its own again (key 1 painted from the stage).
+  const ids = new Set(p.shots.map((s) => s.id));
+  if (p.seededFrom && !ids.has(p.seededFrom.shot)) delete p.seededFrom;
+  for (const d of Object.values(p.stash)) if (d.seededFrom && !ids.has(d.seededFrom.shot)) delete d.seededFrom;
   return p;
 }
 

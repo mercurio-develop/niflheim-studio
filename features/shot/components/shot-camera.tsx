@@ -155,12 +155,14 @@ export function ShotCamera(props: { projectId: string; set: SetData | null; plac
   const pl = useMemo(() => (props.placement && liveMain ? { ...props.placement, at: liveMain.at, turn: liveMain.turn } : props.placement), [props.placement, liveMain]);
   const ready = !!cam?.floor && !!pl?.at;
   const [move, setMove] = useState<CameraMove>(props.camera ? { ...props.camera, seconds: Math.min(5, props.camera.seconds) } : DEFAULT_MOVE);
-  // Moments saved elsewhere (the key strip's + and x) come back in props: take them on.
-  const savedMoments = JSON.stringify(props.camera?.moments ?? null);
-  const [seenMoments, setSeenMoments] = useState(savedMoments);
-  if (seenMoments !== savedMoments) {
-    setSeenMoments(savedMoments);
-    if (savedMoments !== JSON.stringify(move.moments ?? null)) setMove({ ...move, moments: props.camera?.moments });
+  // Moments and poses saved elsewhere (the key strip's + and x, Pose in key 1 on the Who chip) come
+  // back in props: take them on, or the picture shows the old pose, Paint key 1 paints it (it draws
+  // this move, live-move.ts) and the next save puts it back.
+  const saved = JSON.stringify([props.camera?.moments ?? null, props.camera?.pose ?? null, props.camera?.poseThen ?? null]);
+  const [seenSaved, setSeenSaved] = useState(saved);
+  if (seenSaved !== saved) {
+    setSeenSaved(saved);
+    if (saved !== JSON.stringify([move.moments ?? null, move.pose ?? null, move.poseThen ?? null])) setMove({ ...move, moments: props.camera?.moments, pose: props.camera?.pose, poseThen: props.camera?.poseThen });
   }
   // The capture (Paint key 1, Record the move) draws this move, not the one last saved.
   useEffect(() => publishMove(props.projectId, move), [props.projectId, move]);
