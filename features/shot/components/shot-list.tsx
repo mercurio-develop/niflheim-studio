@@ -7,6 +7,7 @@ import { MOVES, SIZES, type SizeId } from "@/lib/camera";
 import type { Join } from "@/lib/store";
 import { exportReel, saveReel } from "@/features/reel/actions/reel";
 import { cn } from "@/lib/utils";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { chainLinks, chainNext, deleteShot, exampleShots, newShot, renameShot, reverseOf, reverseShot, selectShot } from "../actions/shots";
 import { SHOT_TYPES } from "../state";
 
@@ -68,6 +69,7 @@ export function ShotList(props: { projectId: string; shots: ShotListRow[]; joins
   const [pending, start] = useTransition();
   const busy = pending || props.locked;
   const run = (fn: () => Promise<unknown>) => start(() => fn().then(() => setError(null), (e: Error) => setError(e.message)));
+  const [dialog, ask] = useConfirm();
   const [links, setLinks] = useState<Record<string, string>>({});
   const saveOrder = (ids: string[]) => {
     if (ids.join() === props.shots.map((s) => s.id).join()) return;
@@ -121,6 +123,7 @@ export function ShotList(props: { projectId: string; shots: ShotListRow[]; joins
 
   return (
     <div className="flex flex-col gap-2">
+      {dialog}
       <ol aria-label="Shots" className="flex flex-col gap-1.5">
         {order.map((s, i) => (
           <JoinAnd key={s.id} join={i > 0 ? joins[i - 1] : null} onJoin={(j) => setJoin(i - 1, j)} locked={busy}>
@@ -236,7 +239,7 @@ export function ShotList(props: { projectId: string; shots: ShotListRow[]; joins
                       type="button"
                       aria-label={`Remove ${s.name}`}
                       disabled={busy}
-                      onClick={() => confirm(`Remove ${s.name}? Its takes leave the list.`) && run(() => deleteShot(props.projectId, s.id))}
+                      onClick={async () => (await ask({ title: `Remove ${s.name}?`, body: "The shot and all its takes leave the list and the film. This can't be undone.", action: "Remove shot" })) && run(() => deleteShot(props.projectId, s.id))}
                       className="rounded p-1 opacity-70 hover:opacity-100 hover:text-destructive"
                     >
                       <X className="size-3" />

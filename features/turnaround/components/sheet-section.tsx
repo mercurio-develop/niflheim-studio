@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { ArrowRight, Plus, RefreshCw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { ImageCard } from "@/components/ui/image-card";
 import { FadeImage } from "@/components/fade-image";
 import { ImageViewer } from "@/components/image-viewer";
@@ -53,6 +54,7 @@ export function SheetSection(props: {
   const running = job?.status === "running";
   const busy = pending || running || props.locked || !!props.busy;
   const run = (fn: () => Promise<unknown>) => start(() => fn().then(() => setError(null), (e: Error) => setError(e.message)));
+  const [dialog, ask] = useConfirm();
   const cells = (props.sheet?.cells ?? []).filter((c) => c.kind !== "view");
   const savedExpr = cells.filter((c) => c.kind === "expression").map((c) => c.label);
   const savedKey = savedExpr.join(",");
@@ -169,6 +171,7 @@ export function SheetSection(props: {
       {running && job && <JobStatus message={job.detail ?? "Painting the sheet"} startedAt={job.startedAt} expected={90} onCancel={() => cancelSheet(props.projectId, props.cid)} />}
       <RecordLine projectId={props.projectId} cid={props.cid} again={`${job?.status}${props.sheet?.drawn}`} />
 
+      {dialog}
       {cells.length > 0 && (
         <ol className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {cells.map((c: SheetCell) => (
@@ -192,7 +195,7 @@ export function SheetSection(props: {
                     Again
                   </Button>
                   {(c.kind === "expression" || c.kind === "item") && (
-                    <Button variant="ghost" size="sm" disabled={busy} onClick={() => run(() => removeCell(props.projectId, c.id, props.cid))}>
+                    <Button variant="ghost" size="sm" disabled={busy} onClick={async () => (await ask({ title: `Remove ${c.label} from the sheet?`, body: "Its picture goes and the sheet is drawn again without it.", action: "Remove" })) && run(() => removeCell(props.projectId, c.id, props.cid))}>
                       <X data-icon="inline-start" />
                       Remove
                     </Button>

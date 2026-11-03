@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, ChevronLeft, ChevronRight, Columns2, Dices, Download, Lock, LockOpen, RotateCcw, Square, Trash2 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { FadeImage } from "@/components/fade-image";
 import { MagneticField } from "@/components/magnetic-field";
 import type { Job, StageOff, Take, TakeGuide } from "@/lib/store";
@@ -65,6 +66,7 @@ export function TakesRail(props: {
 
   // Up and Down flip, Enter chooses: from anywhere on the page but a field, a button or a dialog.
   const rail = useRef<HTMLDivElement>(null);
+  const [dialog, ask] = useConfirm();
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || !n) return;
@@ -86,6 +88,7 @@ export function TakesRail(props: {
   const file = (f: string) => `/api/files/${props.projectId}/${f}`;
   return (
     <div ref={rail} data-tour="takes-rail" tabIndex={-1} aria-label="Takes rail" className="flex min-w-0 flex-col gap-3 rounded-lg border p-3 outline-none">
+      {dialog}
       <div className="flex items-center gap-1">
         <span className="min-w-0 flex-1 text-xs text-muted-foreground">Takes</span>
         {n > 0 && (
@@ -166,7 +169,7 @@ export function TakesRail(props: {
               Download
             </a>
             {props.onDelete && (
-              <Button size="sm" variant="ghost" disabled={props.busy} onClick={() => confirm(`Delete take ${two(i + 1)}? Its video is removed.`) && props.onDelete!(i)} title={`Delete take ${two(i + 1)}`}>
+              <Button size="sm" variant="ghost" disabled={props.busy} onClick={async () => (await ask({ title: `Delete take ${two(i + 1)}?`, body: "Its video is removed from the project. This can't be undone.", action: "Delete take" })) && props.onDelete!(i)} title={`Delete take ${two(i + 1)}`}>
                 <Trash2 data-icon="inline-start" />
                 Delete
               </Button>

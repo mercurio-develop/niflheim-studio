@@ -10,6 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { FadeImage } from "@/components/fade-image";
 import { LoadingDots } from "@/components/loading-dots";
 import { cn } from "@/lib/utils";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { addCharacter, deleteCharacter, renameCharacter } from "../actions/character";
 
 // The character's name, said by every take prompt instead of the words it was made from.
@@ -74,7 +75,7 @@ export function CharacterRoster(props: { projectId: string; selected: string; ca
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
   const [prompt, setPrompt] = useState("");
-  const [confirm, setConfirm] = useState<string | null>(null);
+  const [dialog, ask] = useConfirm();
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const href = (cid: string) => `/p/${props.projectId}/character${cid === "c1" ? "" : `?c=${cid}`}`;
@@ -96,7 +97,6 @@ export function CharacterRoster(props: { projectId: string; selected: string; ca
     start(async () => {
       try {
         await deleteCharacter(props.projectId, cid);
-        setConfirm(null);
         if (cid === props.selected) router.push(href("c1"));
       } catch (e) {
         setError((e as Error).message);
@@ -105,6 +105,7 @@ export function CharacterRoster(props: { projectId: string; selected: string; ca
 
   return (
     <div className="flex flex-col gap-3">
+      {dialog}
       <ol className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
         {props.cards.map((c) => {
           const open = c.id === props.selected;
@@ -136,13 +137,11 @@ export function CharacterRoster(props: { projectId: string; selected: string; ca
                 <button
                   type="button"
                   disabled={pending || c.running}
-                  onClick={() => (confirm === c.id ? remove(c.id) : setConfirm(c.id))}
-                  onBlur={() => setConfirm(null)}
+                  onClick={async () => (await ask({ title: `Remove ${c.name}?`, body: "Their concepts, turnaround, sheet, poses and 3D model go, and they leave every stage. This can't be undone.", action: "Remove character" })) && remove(c.id)}
                   aria-label={`Remove ${c.name}`}
-                  className={cn("absolute top-1.5 right-1.5 flex items-center gap-1 rounded-md border bg-background/80 px-1.5 py-0.5 text-[11px] text-muted-foreground backdrop-blur transition-opacity hover:text-destructive focus-visible:opacity-100", confirm === c.id ? "text-destructive opacity-100" : "opacity-0 group-hover:opacity-100")}
+                  className={cn("absolute top-1.5 right-1.5 flex items-center gap-1 rounded-md border bg-background/80 px-1.5 py-0.5 text-[11px] text-muted-foreground backdrop-blur transition-opacity hover:text-destructive focus-visible:opacity-100", "opacity-0 group-hover:opacity-100")}
                 >
                   <Trash2 className="size-3" />
-                  {confirm === c.id ? "Remove?" : null}
                 </button>
               )}
             </li>

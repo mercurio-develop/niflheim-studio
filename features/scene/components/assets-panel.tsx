@@ -3,6 +3,7 @@
 import { useRef, useState, useTransition } from "react";
 import { Brush, MapPin, Plus, RefreshCw, Square, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { ImageCard } from "@/components/ui/image-card";
 import { cn } from "@/lib/utils";
 import { FadeImage } from "@/components/fade-image";
@@ -54,6 +55,7 @@ export function AssetsPanel(props: {
   const [pending, start] = useTransition();
   const file = (f: string) => `/api/files/${props.projectId}/${f}`;
   const run = (fn: () => Promise<unknown>) => start(() => fn().then(() => setError(null), (e: Error) => setError(e.message)));
+  const [dialog, ask] = useConfirm();
   const picked = props.assets.find((a) => a.id === props.picked);
   // Stage props (objects) are the stage's own, apart from the cast standing on it; the character's
   // own props live on its sheet (Person), not here.
@@ -83,6 +85,7 @@ export function AssetsPanel(props: {
 
   return (
     <div className="flex flex-col gap-3">
+      {dialog}
       <CastPicker projectId={props.projectId} cast={props.cast} jobs={props.jobs} />
       <p className="text-xs text-muted-foreground">An object for the scene in 3D, standing on the stage. It shows in every shot. It is painted in the scene&apos;s style unless you change it. Other characters are made in the Character step.</p>
       <div className="flex flex-wrap items-center gap-1.5">
@@ -197,7 +200,7 @@ export function AssetsPanel(props: {
                         Retry
                       </Button>
                     )}
-                    <Button variant="ghost" size="icon" className="ml-auto" aria-label={`Remove the ${a.name}`} disabled={running} onClick={() => run(() => deleteAsset(props.projectId, a.id))}>
+                    <Button variant="ghost" size="icon" className="ml-auto" aria-label={`Remove the ${a.name}`} disabled={running} onClick={async () => (await ask({ title: `Remove the ${a.name}?`, body: "It leaves the stage and the assets, with its picture and 3D model. Shots that showed it no longer do.", action: "Remove" })) && run(() => deleteAsset(props.projectId, a.id))}>
                       <Trash2 />
                     </Button>
                   </>

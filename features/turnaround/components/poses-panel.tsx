@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { Plus, RefreshCw, Square, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { ImageCard, PromptFold } from "@/components/ui/image-card";
 import { FadeImage } from "@/components/fade-image";
 import { ImageViewer } from "@/components/image-viewer";
@@ -41,6 +42,7 @@ export function PosesPanel(props: { projectId: string; poses: CharacterPose[]; j
   const [pending, start] = useTransition();
   const file = (f: string) => `/api/files/${props.projectId}/${f}`;
   const run = (fn: () => Promise<unknown>) => start(() => fn().then(() => setError(null), (e: Error) => setError(e.message)));
+  const [dialog, ask] = useConfirm();
   const taken = new Set(props.poses.map((p) => p.label.toLowerCase()));
   const openPrompt = (pid: string, v: string) =>
     run(async () => {
@@ -52,6 +54,7 @@ export function PosesPanel(props: { projectId: string; poses: CharacterPose[]; j
 
   return (
     <div className="flex flex-col gap-4">
+      {dialog}
       <p className="text-xs text-muted-foreground">About 2.5 min a pose. Generate the turnaround first, then pick a preset or name one. Each photo has Again.</p>
       <div className="flex flex-wrap items-center gap-1.5">
         {PRESETS.filter((x) => !taken.has(x.label.toLowerCase())).map((x) => (
@@ -119,7 +122,7 @@ export function PosesPanel(props: { projectId: string; poses: CharacterPose[]; j
                   <RefreshCw />
                 </Button>
               )}
-              <Button variant="ghost" size="icon" aria-label={`Remove ${p.label}`} disabled={running || ORDER.some((v) => viewJob(v)?.status === "running")} onClick={() => run(() => deletePose(props.projectId, p.id, props.cid))}>
+              <Button variant="ghost" size="icon" aria-label={`Remove ${p.label}`} disabled={running || ORDER.some((v) => viewJob(v)?.status === "running")} onClick={async () => (await ask({ title: `Remove the ${p.label} pose?`, body: "Its painted views go. A shot that used it starts from the character as designed.", action: "Remove pose" })) && run(() => deletePose(props.projectId, p.id, props.cid))}>
                 <Trash2 />
               </Button>
             </div>
