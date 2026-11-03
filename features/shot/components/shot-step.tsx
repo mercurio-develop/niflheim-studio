@@ -600,9 +600,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
               </div>
             </div>
           ) : (
-            <fieldset disabled={locked} className="contents" title={locked ? "The frames are being painted from these settings" : undefined}>
-              <ShotFrameContext.Provider value={{ ...frameValue, composer: <>{composer}{shootBar}</> }}>{props.cameraPanel}</ShotFrameContext.Provider>
-            </fieldset>
+            <ShotFrameContext.Provider value={{ ...frameValue, locked, composer: <>{composer}{shootBar}</> }}>{props.cameraPanel}</ShotFrameContext.Provider>
           )}
           {/* Narrow, the picture's bar clips Shoot's Missing line: said again under it. */}
           {missing && !busy && <p role="status" className="-mt-2 text-xs text-muted-foreground sm:hidden">{missing}</p>}

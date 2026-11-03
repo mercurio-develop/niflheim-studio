@@ -51,7 +51,7 @@ export type ShotState = { label: string; busy: boolean; disabled: boolean; missi
 // composer is the shot row (shot-row.tsx: the action and its Who, Size, Camera and Says chips),
 // docked directly under the stage.
 export type CameraBridge = { assets: SceneAsset[]; preset?: string; ready: boolean; apply: (id: string) => void; thumbs: ThumbStage | null; stage: string }; // stage: the saved move and props, a version for the paint line
-export const ShotFrameContext = createContext<{ beats: Record<BeatId, string>; advanced?: boolean; onAdvanced?: (open: boolean) => void; setBeat: (id: BeatId, v: string) => void; shot: ShotState; onCamera?: (c: CameraBridge) => void; onBlock?: (why: string | null) => void; composer?: React.ReactNode } | null>(null);
+export const ShotFrameContext = createContext<{ beats: Record<BeatId, string>; advanced?: boolean; onAdvanced?: (open: boolean) => void; setBeat: (id: BeatId, v: string) => void; shot: ShotState; onCamera?: (c: CameraBridge) => void; onBlock?: (why: string | null) => void; composer?: React.ReactNode; locked?: boolean } | null>(null);
 
 // The strip on the picture: start pose, the three lines, end pose. A line edits in place and frames
 // the end it belongs to (the first line the start, the last the end; the middle keeps the end shown).
@@ -171,6 +171,9 @@ export function ShotCamera(props: { projectId: string; set: SetData | null; plac
   // The expert controls (More) are the shot's Advanced fold when the shot page holds one; it opens by
   // itself when the shot already uses moments.
   const frameCtx = useContext(ShotFrameContext);
+  // While keys or the clay clip are made from this stage, what changes the shot waits (the camera,
+  // the gizmo, poses, moments); the view and shading (Lens, Overview, Fly, Painting, Clay) do not.
+  const locked = !!frameCtx?.locked;
   const inFrame = !!frameCtx;
   const [ownMore, setOwnMore] = useState(!!props.camera?.moments?.length);
   const more = frameCtx ? !!frameCtx.advanced : ownMore;
@@ -307,8 +310,8 @@ export function ShotCamera(props: { projectId: string; set: SetData | null; plac
           main={props.noMain ? null : { cutouts: cardAt(move, frame, urls(pl!.cutouts), ready4.map((p) => ({ id: p.id, cutouts: urls(p.cutouts) }))), at: shownMain!.at, height: pl!.height, turn: shownMain!.turn, live }}
           picked={edits.picked}
           onPick={playing ? undefined : edits.setPicked}
-          onMoveMain={sel !== null ? (at, turn) => mark("main", { at, turn }) : edits.onMoveMain}
-          onMoveAsset={sel !== null ? (id, at, turn) => mark(id, { at, turn }) : edits.onMoveAsset}
+          onMoveMain={locked ? undefined : sel !== null ? (at, turn) => mark("main", { at, turn }) : edits.onMoveMain}
+          onMoveAsset={locked ? undefined : sel !== null ? (id, at, turn) => mark(id, { at, turn }) : edits.onMoveAsset}
           onMoveBlock={edits.onMoveBlock}
         />
         <CameraPath
@@ -408,6 +411,7 @@ export function ShotCamera(props: { projectId: string; set: SetData | null; plac
         </div>
       </div>
       {edits.error && <p className="absolute bottom-20 left-2 z-20 rounded bg-background/80 px-2 py-1 text-xs text-destructive">{edits.error}</p>}
+      <fieldset disabled={locked} className="contents" title={locked ? "The frames are being made from these settings" : undefined}>
       <CameraSection
         projectId={props.projectId}
         move={move}
@@ -436,6 +440,7 @@ export function ShotCamera(props: { projectId: string; set: SetData | null; plac
           )
         }
       />
+      </fieldset>
     </div>
   );
 
@@ -447,6 +452,7 @@ export function ShotCamera(props: { projectId: string; set: SetData | null; plac
           <>
             {viewer}
             {frameCtx?.composer}
+            <fieldset disabled={locked} className="contents">
             {inFrame && !props.noMain && (
               // The shot row: the pose Key 1 wears (the card on the stage and the shot's sheet both
               // read it); the face is on the Who chip above (shot-row.tsx).
@@ -474,6 +480,7 @@ export function ShotCamera(props: { projectId: string; set: SetData | null; plac
               onShot={() => probe.current && sel !== null && setMoments(ms.map((x, i) => (i === sel ? { ...x, camera: { ...probe.current! } } : x)))}
               warnings={warnings}
             />}
+            </fieldset>
           </>
       )}
     </div>
