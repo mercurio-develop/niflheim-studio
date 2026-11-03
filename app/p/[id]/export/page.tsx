@@ -6,7 +6,7 @@ import { AutopilotPanel } from "@/features/reel/components/autopilot";
 import { ReelStep } from "@/features/reel/components/reel-step";
 import { StepRail } from "@/features/wizard/components/step-rail";
 import { currentFill, stepStates } from "@/lib/progress";
-import { allShots, getProject } from "@/lib/store";
+import { allShots, getProject, reelTake } from "@/lib/store";
 
 async function Export({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -17,12 +17,13 @@ async function Export({ params }: { params: Promise<{ id: string }> }) {
   const order = reelOrder(project);
   const rows = order.map((sid, i) => {
     const s = shots.find((x) => x.id === sid)!;
-    const video = s.shot?.picked !== undefined ? (s.shot.takes[s.shot.picked]?.video ?? null) : null;
+    const video = reelTake(s.shot)?.video ?? null;
+    const draft = !video && s.shot?.picked !== undefined && !!s.shot.takes[s.shot.picked]?.draft;
     // The PNG this shot's key 1 started from, and whether it is still the last frame of the picked take of the shot before it.
     const prev = i > 0 ? shots.find((x) => x.id === order[i - 1]) : undefined;
     const sf = s.seededFrom;
     const seed = sf ? { frame: sf.frame, from: shots.find((x) => x.id === sf.shot)?.name ?? sf.shot, current: !!prev && sf.shot === prev.id && sf.take === prev.shot?.picked } : null;
-    return { shot: s.id, name: s.name, video, seed, effects: video ? effectsOf(id, video) : null, fxJob: project.jobs[`fx-${s.id}`] };
+    return { shot: s.id, name: s.name, video, draft, seed, effects: video ? effectsOf(id, video) : null, fxJob: project.jobs[`fx-${s.id}`] };
   });
   const clips = reelClips(project).map((c) => ({ ...c, video: clipVideo(id, c.video) }));
   const joins = project.reel?.joins ?? [];

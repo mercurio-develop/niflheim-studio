@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 import { exportReel, redoSeam, saveReel, seamStates } from "../actions/reel";
 import { ClipEffects } from "./clip-effects";
 
-export type ReelRow = { shot: string; name: string; video: string | null; effects?: { made: string[]; use: string | null } | null; fxJob?: Job; seed?: { frame: string; from: string; current: boolean } | null }; // video: the picked take
+export type ReelRow = { shot: string; name: string; video: string | null; draft?: boolean; effects?: { made: string[]; use: string | null } | null; fxJob?: Job; seed?: { frame: string; from: string; current: boolean } | null }; // video: the picked take
 const JOINS: { id: Join; label: string }[] = [
   { id: "cut", label: "Cut" },
   { id: "fade", label: "Fade" },
@@ -25,7 +25,7 @@ const JOINS: { id: Join; label: string }[] = [
 type SeamState = { at: number; video: string | null; seed: number | null };
 
 // Step 04: the shots' picked takes in order, how each joins the next, and one MP4 of it all.
-// Shots without a picked take are listed but left out of the reel.
+// Shots without a picked take (or with a draft picked) are listed but left out of the reel.
 export function ReelStep(props: { projectId: string; rows: ReelRow[]; joins: Join[]; export: { video: string; seconds: number; current: boolean } | null; job?: Job; autopilot?: React.ReactNode }) {
   const [rows, setRows] = useState(props.rows);
   const [joins, setJoins] = useState<Join[]>(props.joins);
@@ -127,7 +127,7 @@ export function ReelStep(props: { projectId: string; rows: ReelRow[]; joins: Joi
                       <span className="text-xs text-muted-foreground">
                         {r.video ? ((use) => (use ? `Picked take · ${use === "refine" ? "refined to HD" : "at night"}` : "Picked take"))(props.rows.find((x) => x.shot === r.shot)?.effects?.use) : (
                           <>
-                            No take picked: <Link href={`/p/${props.projectId}/shot`} className="underline underline-offset-2">pick one in Shot</Link>
+                            {r.draft ? "The picked take is a draft" : "No take picked"}: <Link href={`/p/${props.projectId}/shot`} className="underline underline-offset-2">{r.draft ? "shoot it full in Shot" : "pick one in Shot"}</Link>
                           </>
                         )}
                       </span>
