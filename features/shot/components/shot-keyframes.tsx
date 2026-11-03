@@ -15,6 +15,7 @@ import { savedOff } from "../actions/shot";
 import { saveMoments } from "../actions/moments";
 import { ClayClip } from "./clay-clip";
 import { KeyStrip } from "./key-strip";
+import { useLiveMove } from "../live-move";
 
 // The active shot's keyframes, made here from the Scene's stage, placement and camera move (moved
 // from Scene, decision 0010): the stage is captured off screen at each key pose and painted.
@@ -23,7 +24,9 @@ export function ShotKeyframes(props: { projectId: string; set: SetData | null; p
   const fill = s?.stage && s.stage.image === s.image ? s.stage.fill : undefined;
   const cam = fill?.camera;
   const at = props.placement?.at;
-  const move = props.camera ?? DEFAULT_MOVE;
+  // The viewer's move as it is now (live-move.ts), else the saved one.
+  const live = useLiveMove(props.projectId);
+  const move = live ?? props.camera ?? DEFAULT_MOVE;
   const path = useMemo(
     () => (cam?.floor && at && props.placement ? poses(cam, { at, height: props.placement.height, turn: props.placement.turn }, move, props.assets) : null),
     [cam, at, props.placement, move, props.assets],

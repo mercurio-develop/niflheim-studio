@@ -19,6 +19,7 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { HandleInput } from "./handle-input";
 import { MomentsBar } from "./moments-bar";
+import { publishMove } from "../live-move";
 import { SHOT_TYPES } from "../state";
 import type { ThumbStage } from "./option-cards";
 import type { Block, CharacterPose, SceneAsset, SetData, StageData } from "@/lib/store";
@@ -164,6 +165,8 @@ export function ShotCamera(props: { projectId: string; set: SetData | null; plac
     setSeenMoments(savedMoments);
     if (savedMoments !== JSON.stringify(move.moments ?? null)) setMove({ ...move, moments: props.camera?.moments });
   }
+  // The capture (Paint key 1, Record the move) draws this move, not the one last saved.
+  useEffect(() => publishMove(props.projectId, move), [props.projectId, move]);
   const [overview, setOverview] = useState(false);
   const [look, setLook] = useState<StageLook>("painting"); // the fill as painted, or the clay guide
   // The expert controls (More) are the shot's Advanced fold when the shot page holds one; it opens by

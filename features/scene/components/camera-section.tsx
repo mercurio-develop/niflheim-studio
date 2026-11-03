@@ -55,7 +55,9 @@ export function CameraSection(props: {
   return (
     <>
       {props.ready && (
-        <div className="absolute top-3 right-3 left-44 z-20 flex flex-wrap items-center justify-end gap-2">
+        // Only its controls take clicks: the row's empty left part lies over the view and shading
+        // pill (Fly, Painting, Clay), which it used to cover.
+        <div className="pointer-events-none absolute top-3 right-3 left-44 z-20 flex flex-wrap items-center justify-end gap-2 [&>*]:pointer-events-auto">
           {!!props.presets?.length && (
             <>
               <select
