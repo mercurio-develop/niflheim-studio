@@ -91,23 +91,30 @@ export function More(props: { label?: string; summary?: string; hint?: string; o
   const body = useId();
   return (
     <div className="flex min-w-0 flex-col gap-3 border-t pt-3">
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={body}
-        onClick={() => setOpen(!open)}
-        className="flex max-w-full min-w-0 items-center gap-2 self-start rounded-md border border-dashed px-2.5 py-1 text-sm text-foreground outline-none transition-colors hover:border-ring/60 hover:bg-card focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <SlidersHorizontal aria-hidden className="size-3.5 shrink-0 text-primary" />
-        <span className="shrink-0 font-medium">{props.label ?? "More"}</span>
-        <span className="shrink-0 rounded-sm bg-muted px-1 font-mono text-[10px] uppercase tracking-wide text-muted-foreground">Advanced</span>
-        {!open && props.summary && <span className="min-w-0 truncate text-xs text-muted-foreground">{props.summary}</span>}
-        <ChevronDown aria-hidden className={cn("size-4 shrink-0 text-muted-foreground transition-transform", !open && "-rotate-90")} />
-      </button>
+      <AdvancedToggle label={props.label ?? "More"} summary={open ? undefined : props.summary} open={open} controls={body} onClick={() => setOpen(!open)} />
       {props.hint && <p className="-mt-1 max-w-prose text-xs leading-5 text-muted-foreground">{props.hint}</p>}
       <div id={body} hidden={!open} className="flex min-w-0 flex-col gap-4">
         {props.children}
       </div>
     </div>
+  );
+}
+
+// The button every Advanced fold opens with (More, Film's Optional details): the same look in every step.
+export function AdvancedToggle(props: { label: string; summary?: string; open: boolean; controls?: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-expanded={props.open}
+      aria-controls={props.controls}
+      onClick={props.onClick}
+      className="flex max-w-full min-w-0 items-center gap-2 self-start rounded-md border border-dashed px-2.5 py-1 text-sm text-foreground outline-none transition-colors hover:border-ring/60 hover:bg-card focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <SlidersHorizontal aria-hidden className="size-3.5 shrink-0 text-primary" />
+      <span className="shrink-0 font-medium">{props.label}</span>
+      <span className="shrink-0 rounded-sm bg-muted px-1 font-mono text-[10px] uppercase tracking-wide text-muted-foreground">Advanced</span>
+      {props.summary && <span className="min-w-0 truncate text-xs text-muted-foreground">{props.summary}</span>}
+      <ChevronDown aria-hidden className={cn("size-4 shrink-0 text-muted-foreground transition-transform", !props.open && "-rotate-90")} />
+    </button>
   );
 }

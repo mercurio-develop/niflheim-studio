@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { AdvancedToggle } from "@/components/section";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { chip } from "@/features/scene/components/chip";
@@ -219,19 +220,17 @@ export function OptionalDetails(props: { details: Detail[]; open: boolean; onOpe
   const [part, setPart] = useState<string | null>(null);
   const n = props.details.filter((d) => d.selected).length;
   return (
-    <div className="flex flex-col rounded-lg border text-sm">
-      <div className="flex items-center gap-2 px-2.5 py-1.5">
-        <button type="button" aria-expanded={props.open} onClick={() => props.onOpen(!props.open)} className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-xs text-muted-foreground hover:text-foreground">
-          <ChevronDown className={cn("size-3.5 shrink-0 transition-transform", !props.open && "-rotate-90")} />
-          Optional details · {n} selected
-        </button>
-        <Button type="button" size="sm" variant="ghost" disabled={!n || props.locked} onClick={props.onReset} title="Put every optional detail back as a new shot has it">
+    <div className="flex flex-col gap-2 text-sm">
+      <div className="flex flex-wrap items-center gap-2">
+        <AdvancedToggle label="Optional details" summary={n ? `${n} set` : "beats, chain, guide, frames, sheet"} open={props.open} onClick={() => props.onOpen(!props.open)} />
+        <Button type="button" size="sm" variant="ghost" className="ml-auto" disabled={!n || props.locked} onClick={props.onReset} title="Put every optional detail back as a new shot has it">
           <RotateCcw data-icon="inline-start" />
           Reset
         </Button>
       </div>
+      <p className="max-w-prose text-xs leading-5 text-muted-foreground">Optional: the beats as the camera moves, a chain of keys, what guides the take, stopping after the frames, the shot&apos;s own sheet. Most shots leave them alone.</p>
       {props.open && (
-        <div className="flex flex-col border-t">
+        <div className="flex flex-col rounded-lg border">
           {props.details.map((d) => (
             <div key={d.id} className="border-b last:border-b-0">
               <button type="button" aria-expanded={part === d.id} onClick={() => setPart(part === d.id ? null : d.id)} className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-xs hover:bg-accent/40">
