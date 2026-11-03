@@ -1,6 +1,6 @@
 import path from "node:path";
 import { homedir } from "node:os";
-import { mkdir } from "node:fs/promises";
+import { mkdir, rename, rm } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { runWorkflow } from "@/lib/comfy";
@@ -19,6 +19,9 @@ const abs = (id: string, f: string) => path.join(projectDir(id), f);
 const rel = (id: string, f: string) => path.relative(projectDir(id), f);
 const seed = () => Math.floor(Math.random() * 2 ** 31);
 const square = (src: string, dest: string, flip = false) => run(PYTHON, ["-I", PAD, src, dest, ...(flip ? ["--flip"] : [])], { maxBuffer: 1 << 20 });
+// A cutout (RGBA) laid on pure white; pad_square then pads it with that white.
+const WHITE = "import sys\nfrom PIL import Image\nim = Image.open(sys.argv[1]).convert('RGBA')\nout = Image.new('RGBA', im.size, (255, 255, 255, 255))\nout.alpha_composite(im)\nout.convert('RGB').save(sys.argv[2])";
+const onWhite = (src: string, dest: string) => run(PYTHON, ["-I", "-c", WHITE, src, dest], { maxBuffer: 1 << 20 });
 
 export const ASSET_VIEWS: { id: AssetView; from: string }[] = [
   { id: "front", from: "from the front" },
@@ -73,21 +76,40 @@ export async function colourMesh(id: string, glb: string, views: ColourViews) {
   return rel(id, out);
 }
 
-// The shape from the front, side and back. Each view is padded to a square on its own studio grey
-// (Hunyuan3D-2 MV wants square; the painted views are 7:9) and the right is the side mirrored, then
-// Hunyuan (~50 s on the 4080) and colour. null when cancelled.
+// The shape from the front, side and back. Each view is cut out (02_cutout, BiRefNet) and laid on
+// pure white, so Hunyuan sees the figure alone and no grey studio or shadow to build walls from,
+// then padded to a square (Hunyuan3D-2 MV wants square; the painted views are 7:9); the right is
+// the side mirrored. Then Hunyuan (~50 s on the 4080) and colour. The cutouts (alpha) stay in the
+// work folder as cut-<view>.png. null when cancelled.
 export async function meshFromViews(id: string, views: ColourViews, dir: string, ctx: JobCtx) {
-  await ctx.progress("Preparing the views");
+  await ctx.progress("Cutting out the views");
   const work = abs(id, `${dir}/${Date.now().toString(36)}`);
   await mkdir(work, { recursive: true });
+  const cut = async (v: "front" | "side" | "back") => {
+    const [out] = await runWorkflow({ workflow: "02_cutout.api.json", onSubmit: ctx.track, images: [["1", abs(id, views[v])]], output: "6", outDir: path.join(work, `cut-${v}`) });
+    if (!out) throw new Error(`ComfyUI made no cutout of the ${v}.`);
+    const alpha = path.join(work, `cut-${v}.png`);
+    await rename(out, alpha);
+    await rm(path.dirname(out), { recursive: true, force: true });
+    const white = path.join(work, `white-${v}.png`);
+    await onWhite(alpha, white);
+    return white;
+  };
+  const cutFront = await cut("front");
+  if (!(await ctx.alive())) return null;
+  const cutSide = await cut("side");
+  if (!(await ctx.alive())) return null;
+  const cutBack = await cut("back");
+  if (!(await ctx.alive())) return null;
+  await ctx.progress("Preparing the views");
   const front = path.join(work, "front.png");
   const side = path.join(work, "left.png");
   const back = path.join(work, "back.png");
   const right = path.join(work, "right.png");
-  await square(abs(id, views.front), front);
-  await square(abs(id, views.side), side);
-  await square(abs(id, views.back), back);
-  await square(abs(id, views.side), right, true);
+  await square(cutFront, front);
+  await square(cutSide, side);
+  await square(cutBack, back);
+  await square(cutSide, right, true);
   if (!(await ctx.alive())) return null;
   await ctx.progress("Building the 3D model");
   const [glb] = await runWorkflow({
