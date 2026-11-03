@@ -31,6 +31,7 @@ import { MakeAll } from "@/features/reel/components/make-all";
 import { GUIDES, guideOf, PendingTake, TakesRail } from "./takes-rail";
 import { restoreTake } from "../actions/shots";
 import { AssetShelf } from "./asset-shelf";
+import { paneProps, ShotTabs, type ShotPane } from "./shot-tabs";
 
 // Actions that only use what is in the keyframes: a prop the keys do not show makes LTX conjure it
 // mid-take (04_shot ACCEPT proof 6). Props go into the keyframes through @ in What happens.
@@ -55,6 +56,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
   // Fly, moments, Shoot the pair, the prompt, Same seed and Lock camera. Open from the start when the
   // shot already has later beats.
   const [advanced, setAdvanced] = useState(!!(beats.then || beats.end));
+  const [pane, setPane] = useState<ShotPane>("stage");
   // Saved a moment after typing: the keyframes paint the later beats, so they must be on the shot first.
   const typed = useRef(false);
   useEffect(() => {
@@ -447,13 +449,15 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
           <ShotChain projectId={props.projectId} locked={running || props.keysRunning} version={`${props.shots.map((s) => `${s.id}${s.state}${s.key1}${s.chosen}${s.line}`).join(",")}|${takes.length}`} />
         </div>
       )}
+      <ShotTabs pane={pane} onPane={setPane} counts={{ shots: props.shots.length, takes: takes.length }} />
+      {/* Three panes: the shots on the left, the stage in the centre, the takes on the right. Both rails stay put and scroll on their own. */}
       <div className="grid flex-1 items-start gap-6 px-4 py-6 lg:grid-cols-[17rem_minmax(0,1fr)_20rem]">
-        <aside aria-label="Shots" className="nifl-enter flex min-w-0 flex-col gap-3 lg:sticky lg:top-4">
+        <aside aria-label="Shots" {...paneProps("shots", pane, "nifl-enter flex min-w-0 flex-col gap-3 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-(--spacing(8)))] lg:overflow-y-auto")}>
           <span className="font-mono text-xs text-muted-foreground">Shots · {props.shots.length}</span>
           <ShotList projectId={props.projectId} shots={props.shots} joins={props.joins} locked={running} hasTake={takes.length > 0} empty={props.shots.length === 1 && !props.shot?.action && !takes.length && !props.shot?.line} version={`${props.move}|${inShot.filter((x) => x.on).map((x) => x.id)}|${says.who}`} onPlay={replay} />
           <MakeAll projectId={props.projectId} busy={running || props.keysRunning} />
         </aside>
-        <div className="flex min-w-0 flex-col gap-6">
+        <section aria-label="Stage" {...paneProps("stage", pane, "flex min-w-0 flex-col gap-6")}>
         <div className="nifl-enter flex flex-col gap-1">
           <span className="font-mono text-xs text-muted-foreground">Shot {shotNo} of {props.shots.length}</span>
           <h1 className="text-2xl font-semibold tracking-tight">{props.shots.find((s) => s.active)?.name ?? "Say what happens"}</h1>
@@ -485,11 +489,9 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
           </div>
           <ModelPrompt projectId={props.projectId} kind={kind} beats={beats} expression={expression} says={says} version={`${props.move}|${inShot.filter((x) => x.on).map((x) => x.id)}|${subject}|${fromKey}|${props.shot?.lockedCamera?.sentence}|${props.shot?.sheet?.drawn}`} locked={props.shot?.lockedCamera?.sentence} edits={edits} onEdits={setEdits} onBeats={setBeats} onSays={setSays} />
         </div>
+        </section>
 
-
-        </div>
-
-        <aside aria-label="Takes" className="flex min-w-0 flex-col gap-4">
+        <aside aria-label="Takes" {...paneProps("takes", pane, "flex min-w-0 flex-col gap-4 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-(--spacing(8)))] lg:overflow-y-auto")}>
         <AssetShelf items={inShot} assets={camera?.assets ?? []} carried={carried} mainImage={props.faceRef ?? props.sheet} fileUrl={file} onCast={setInShotAction} locked={locked || running} />
         <TakesRail
           projectId={props.projectId}
