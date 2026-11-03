@@ -234,7 +234,7 @@ export function ShotRow(props: {
           <PaceMeter text={props.says.text} seconds={props.sayFor} />
         </PopChip>
       </div>
-      {!names.length && <p className="text-xs text-destructive">Put someone or something in the shot.</p>}
+      {!names.length && <p className="text-xs text-destructive">Everyone is out of this shot: open a Who chip and tick In this shot, or drag one in from the shelf.</p>}
       <OptionalDetails details={props.details} open={props.detailsOpen} onOpen={props.onDetailsOpen} onReset={props.onReset} locked={props.locked} />
       {error && <p className="text-xs text-destructive">{error}</p>}
       {thumbs.capture}

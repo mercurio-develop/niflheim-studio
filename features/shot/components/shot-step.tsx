@@ -23,6 +23,8 @@ import { lockTakeCamera, unlockCamera } from "../actions/camera-lock";
 import { PickThumb, ShotFrameContext, type CameraBridge } from "./shot-camera";
 import type { Detail } from "./composer";
 import { ModelPrompt } from "./model-prompt";
+import { TakeSteps } from "./take-steps";
+import type { TakeStep } from "../take-steps";
 import { cn } from "@/lib/utils";
 import type { PromptParts } from "../ingredients";
 import { MakeAll } from "@/features/reel/components/make-all";
@@ -46,7 +48,7 @@ const EXPRESSIONS = ["calm", "smiling", "curious", "worried", "frightened", "ang
 
 // Step 03: set the shot's camera and walk (decision 0011), make the keyframes, say what the character does; LTX-2.5 shoots the shot's camera move, guided by its
 // keyframes. Each take is kept; pick the one the sequence uses, or download it.
-export function ShotStep(props: { projectId: string; keyframes: Keyframes | null; ready: boolean; seconds: number; shot: Shot | null; job?: Job; keysRunning: boolean; cameraPanel: React.ReactNode; keyPanel: React.ReactNode; shots: ShotListRow[]; joins: Join[]; status: React.ReactNode; suggested: ShotKind; sheet: string | null; choices: SheetChoices; faceRef: string | null; move: string; inShot: { id: string; name: string; on: boolean }[]; subject: string | null; expressions: string[] }) {
+export function ShotStep(props: { projectId: string; keyframes: Keyframes | null; ready: boolean; seconds: number; shot: Shot | null; job?: Job; keysRunning: boolean; cameraPanel: React.ReactNode; keyPanel: React.ReactNode; shots: ShotListRow[]; joins: Join[]; status: React.ReactNode; suggested: ShotKind; sheet: string | null; choices: SheetChoices; faceRef: string | null; move: string; inShot: { id: string; name: string; on: boolean }[]; subject: string | null; expressions: string[]; steps: TakeStep[] }) {
   const [beats, setBeats] = useState<{ start: string; then: string; end: string }>({ start: props.shot?.beats?.start ?? props.shot?.action ?? "", then: props.shot?.beats?.then ?? "", end: props.shot?.beats?.end ?? "" });
   // The shot's one fold, Optional details (shot-row.tsx): closed, the composer's five controls; open, the
   // later beats, the chain, the guide, the frames, the sheet by hand, and with them the camera's More,
@@ -192,10 +194,13 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
   const activeKey1 = props.shots.find((s) => s.active)?.key1 ?? null;
   const [centerMode, setCenterMode] = useState<"edit" | "play">(chosenTake ? "play" : "edit");
   const [rightTab, setRightTab] = useState<"takes" | "assets">("takes");
+  // The tab follows the shot's kind when it changes (from the server or Optional details), as Section does.
   const [guideTab, setGuideTab] = useState<"character" | "camera">(kind === "character" ? "character" : "camera");
-  useEffect(() => {
+  const [tabKind, setTabKind] = useState(kind);
+  if (kind !== tabKind) {
+    setTabKind(kind);
     setGuideTab(kind === "character" ? "character" : "camera");
-  }, [kind]);
+  }
   const lastTakesLen = useRef(takes.length);
   useEffect(() => {
     if (takes.length > lastTakesLen.current) {
@@ -463,14 +468,6 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
           </button>
         ))}
       </div>
-      <div className="flex items-center gap-1.5" role="radiogroup" aria-label="What guides the takes">
-        <span className="mr-1 text-muted-foreground">Guided by</span>
-        {KINDS.map((x) => (
-          <button key={x.id} type="button" role="radio" aria-checked={kind === x.id} disabled={busy} onClick={() => run(() => setShotKind(props.projectId, x.id))} title={x.line} className={chip(kind === x.id)}>
-            {x.label}
-          </button>
-        ))}
-      </div>
       <div className="ml-auto flex items-center gap-2">
         <Button variant="outline" size="sm" disabled={frameValue.shot.disabled} onClick={frameValue.shot.onDraft} title={frameValue.shot.draftTitle}>
           Draft
@@ -561,9 +558,10 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
           )}
           {/* Narrow, the picture's bar clips Shoot's Missing line: said again under it. */}
           {missing && !busy && <p role="status" className="-mt-2 text-xs text-muted-foreground sm:hidden">{missing}</p>}
-          {/* Guide switcher and sub-tabs: Character Direction (Ingredients LoRA) vs Camera & Motion (Keyframes LoRA) */}
+          <TakeSteps projectId={props.projectId} steps={props.steps} />
+          {/* What guides the take, the one switch: the character's sheet (Ingredients IC-LoRA) or the camera move's clay clip (Layout-to-Render IC-LoRA). */}
           <div className="flex flex-col gap-3">
-            <div className="flex items-center gap-1 rounded-lg border bg-card/60 p-1 text-xs" role="tablist" aria-label="LoRA Guidance Tabs">
+            <div className="flex items-center gap-1 rounded-lg border bg-card/60 p-1 text-xs" role="tablist" aria-label="What guides the take">
               <button
                 type="button"
                 role="tab"
@@ -579,7 +577,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
               >
                 <User className="size-3.5" />
                 <span>Character Direction</span>
-                <span className="text-[10px] opacity-75">(Ingredients LoRA)</span>
+                <span className="text-[10px] opacity-75">sheet · Ingredients</span>
               </button>
               <button
                 type="button"
@@ -596,7 +594,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
               >
                 <Film className="size-3.5" />
                 <span>Camera & Motion</span>
-                <span className="text-[10px] opacity-75">(Keyframes LoRA)</span>
+                <span className="text-[10px] opacity-75">clay move · Layout-to-Render</span>
               </button>
             </div>
 

@@ -5,6 +5,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { ShotCamera } from "@/features/shot/components/shot-camera";
 import { ShotKeyframes } from "@/features/shot/components/shot-keyframes";
 import { FilmStatus } from "@/features/shot/components/film-status";
+import { takeSteps } from "@/features/shot/take-steps";
 import { ShotStep } from "@/features/shot/components/shot-step";
 import type { ShotListRow } from "@/features/shot/components/shot-list";
 import { asShot, beatsStale, keysProblem, sizeOf, subjectOf, suggestedKind } from "@/features/shot/state";
@@ -88,6 +89,7 @@ async function Shot({ params }: { params: Promise<{ id: string }> }) {
           poses: (project.poses ?? []).filter((x) => x.views.front).map((x) => ({ id: x.id, label: x.label })),
           props: view.sceneAssets!.filter((a) => a.at && (a.kind === "character" ? a.cutouts?.front : a.views?.front)).map((a) => ({ id: a.id, label: a.name })),
         }}
+        steps={takeSteps(project)}
         keysRunning={["keyframes", "stage", "layout", "shotsheet"].some((j) => project.jobs[j]?.status === "running")}
         cameraPanel={<ShotCamera projectId={id} set={project.set ?? null} placement={project.stage ?? null} camera={project.camera ?? null} blocks={project.blocks ?? []} assets={shotAssets(project)} poses={project.poses ?? []} noMain={!mainInShot(project)} />}
         keyPanel={<ShotKeyframes projectId={id} set={project.set ?? null} placement={project.stage ?? null} camera={project.camera ?? null} keyframes={k ?? null} blocks={project.blocks ?? []} assets={shotAssets(project)} poses={project.poses ?? []} job={project.jobs.keyframes} continuity={continuity} layout={project.layout ?? null} layoutJob={project.jobs.layout} beatsChanged={beatsStale(project)} noMain={!mainInShot(project)} canCut={(project.shot?.kind ?? suggestedKind(project)) === "camera"} />}
