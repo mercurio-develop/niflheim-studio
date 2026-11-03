@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Box, Clapperboard, Dices, Download, Link2, Lock, LockOpen, Play, Plus, Trash2, Video, X } from "lucide-react";
+import { Box, Clapperboard, Dices, Download, Film, Link2, Lock, LockOpen, Play, Plus, Trash2, User, Video, X } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { FadeImage } from "@/components/fade-image";
@@ -192,6 +192,10 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
   const activeKey1 = props.shots.find((s) => s.active)?.key1 ?? null;
   const [centerMode, setCenterMode] = useState<"edit" | "play">(chosenTake ? "play" : "edit");
   const [rightTab, setRightTab] = useState<"takes" | "assets">("takes");
+  const [guideTab, setGuideTab] = useState<"character" | "camera">(kind === "character" ? "character" : "camera");
+  useEffect(() => {
+    setGuideTab(kind === "character" ? "character" : "camera");
+  }, [kind]);
   const lastTakesLen = useRef(takes.length);
   useEffect(() => {
     if (takes.length > lastTakesLen.current) {
@@ -557,10 +561,174 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
           )}
           {/* Narrow, the picture's bar clips Shoot's Missing line: said again under it. */}
           {missing && !busy && <p role="status" className="-mt-2 text-xs text-muted-foreground sm:hidden">{missing}</p>}
-          {/* The key strip under the player: the shot's keys on its timeline (key-strip.tsx). */}
-          <div id="keyframes" className="flex scroll-mt-6 flex-col gap-2">
-            {character && !fromKey && <p className="text-xs text-muted-foreground">Not needed: the character&apos;s sheet guides this shot. Tick “Start from the first frame” in Optional details, Guide, to use key 1.</p>}
-            <ShotFrameContext.Provider value={frameValue}>{props.keyPanel}</ShotFrameContext.Provider>
+          {/* Guide switcher and sub-tabs: Character Direction (Ingredients LoRA) vs Camera & Motion (Keyframes LoRA) */}
+          <div className="flex flex-col gap-3">
+            <div className="flex items-center gap-1 rounded-lg border bg-card/60 p-1 text-xs" role="tablist" aria-label="LoRA Guidance Tabs">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={guideTab === "character"}
+                onClick={() => {
+                  setGuideTab("character");
+                  if (kind !== "character") run(() => setShotKind(props.projectId, "character"));
+                }}
+                className={cn(
+                  "flex items-center gap-2 rounded-md px-3 py-1.5 font-medium transition-colors",
+                  guideTab === "character" ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+                )}
+              >
+                <User className="size-3.5" />
+                <span>Character Direction</span>
+                <span className="text-[10px] opacity-75">(Ingredients LoRA)</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={guideTab === "camera"}
+                onClick={() => {
+                  setGuideTab("camera");
+                  if (kind !== "camera") run(() => setShotKind(props.projectId, "camera"));
+                }}
+                className={cn(
+                  "flex items-center gap-2 rounded-md px-3 py-1.5 font-medium transition-colors",
+                  guideTab === "camera" ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+                )}
+              >
+                <Film className="size-3.5" />
+                <span>Camera & Motion</span>
+                <span className="text-[10px] opacity-75">(Keyframes LoRA)</span>
+              </button>
+            </div>
+
+            {guideTab === "character" ? (
+              <div className="flex flex-col gap-4 rounded-lg border bg-card/30 p-4">
+                <div className="flex flex-wrap items-start justify-between gap-4 border-b pb-4">
+                  {/* Face & Sheet Reference */}
+                  <div className="flex items-center gap-3">
+                    {props.faceRef ? (
+                      <FadeImage
+                        src={file(props.faceRef)}
+                        alt="Character Face"
+                        className="size-14 shrink-0 rounded-md border object-cover ring-1 ring-border"
+                      />
+                    ) : props.sheet ? (
+                      <FadeImage
+                        src={file(props.sheet)}
+                        alt="Character Sheet"
+                        className="size-14 shrink-0 rounded-md border object-cover ring-1 ring-border"
+                      />
+                    ) : (
+                      <div className="flex size-14 shrink-0 items-center justify-center rounded-md border bg-muted text-xs text-muted-foreground">
+                        No Face
+                      </div>
+                    )}
+                    <div className="flex flex-col gap-1">
+                      <div className="flex items-center gap-2">
+                        <span className="font-semibold text-sm">
+                          {inShot.find((x) => x.id === subject)?.name ?? inShot.find((x) => x.on)?.name ?? "Character"}
+                        </span>
+                        <span className="rounded-full bg-primary/15 px-2 py-0.5 font-mono text-[10px] font-medium text-primary">
+                          Ingredients
+                        </span>
+                      </div>
+                      <span className="text-xs text-muted-foreground">
+                        Anchors identity, facial likeness and costume across shots.
+                      </span>
+                      {props.sheet && (
+                        <label className="mt-0.5 flex items-center gap-1.5 text-xs text-foreground/80 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={fromKey}
+                            onChange={(e) => setFromKey(e.target.checked)}
+                            className="accent-primary"
+                          />
+                          <span>Start take from Key 1 (anchors character pose/set placement)</span>
+                        </label>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Dialogue line */}
+                  <div className="flex min-w-[240px] flex-1 flex-col gap-1.5 sm:max-w-md">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-medium text-foreground">Says (Spoken Dialogue)</span>
+                      {says.text.trim() && (
+                        <span className="font-mono text-[10px] text-muted-foreground">
+                          {says.text.trim().split(/\s+/).length} words
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex gap-2">
+                      <Input
+                        value={says.text}
+                        onChange={(e) => {
+                          const text = e.target.value;
+                          setSays((s) => ({ ...s, text }));
+                          saveLine(props.projectId, { who: says.who, text });
+                        }}
+                        placeholder='Character line, e.g. "We need to leave before the sun sets."'
+                        className="h-8 text-xs"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Expressions */}
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-medium text-foreground">Expression & Acting</span>
+                    {expression && (
+                      <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-foreground">
+                        Current: {expression}
+                      </span>
+                    )}
+                  </div>
+                  {face}
+                </div>
+
+                {/* Action Beats */}
+                <div className="grid gap-3 sm:grid-cols-2 border-t pt-3">
+                  <div className="flex flex-col gap-1">
+                    <span className="text-xs font-medium text-muted-foreground">Opening Action (Beats: Start)</span>
+                    <Input
+                      value={beats.start}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setBeats((b) => ({ ...b, start: val }));
+                        saveBeats(props.projectId, { ...beats, start: val });
+                      }}
+                      placeholder="e.g. stands still, breathing slowly"
+                      className="h-8 text-xs"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <span className="text-xs font-medium text-muted-foreground">Halfway Transition (Beats: Then)</span>
+                    <Input
+                      value={beats.then}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setBeats((b) => ({ ...b, then: val }));
+                        saveBeats(props.projectId, { ...beats, then: val });
+                      }}
+                      placeholder="e.g. turns toward the camera"
+                      className="h-8 text-xs"
+                    />
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div id="keyframes" className="flex scroll-mt-6 flex-col gap-2">
+                {character && !fromKey && (
+                  <div className="rounded-md border border-amber-500/30 bg-amber-500/10 p-2.5 text-xs text-amber-200">
+                    <p className="font-medium">Character Guidance is Active</p>
+                    <p className="text-[11px] text-amber-200/80">
+                      Takes follow the character sheet by default. Switch the guide to &quot;Camera move&quot; or enable &quot;Start take from Key 1&quot; to follow these 3D camera keyframes.
+                    </p>
+                  </div>
+                )}
+                <ShotFrameContext.Provider value={frameValue}>{props.keyPanel}</ShotFrameContext.Provider>
+              </div>
+            )}
           </div>
           <ModelPrompt projectId={props.projectId} kind={kind} beats={beats} expression={expression} says={says} version={`${props.move}|${inShot.filter((x) => x.on).map((x) => x.id)}|${subject}|${fromKey}|${props.shot?.lockedCamera?.sentence}|${props.shot?.sheet?.drawn}`} locked={props.shot?.lockedCamera?.sentence} edits={edits} onEdits={setEdits} onBeats={setBeats} onSays={setSays} />
         </div>
