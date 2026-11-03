@@ -125,15 +125,17 @@ export function ShotRow(props: {
 
   return (
     <div className="flex flex-col gap-2" role="group" aria-label="The shot">
-      <WhatHappens
-        value={props.start}
-        onValue={props.onStart}
-        onPick={(m) => m.on === false && props.cast.some((x) => x.id === m.key) && props.onCast(m.key, true)}
-        mentions={mentions}
-        fileUrl={props.fileUrl}
-        locked={props.locked}
-        placeholder={line ? `${line} What happens? (@ names someone)` : names.length > 1 ? `What happens: ${names[0]} and ${names[1]} face each other (@ names someone)` : `What happens: ${names[0] ?? "they"} stands still, breathing slowly (@ names someone)`}
-      />
+      <div data-tour="what-happens">
+        <WhatHappens
+          value={props.start}
+          onValue={props.onStart}
+          onPick={(m) => m.on === false && props.cast.some((x) => x.id === m.key) && props.onCast(m.key, true)}
+          mentions={mentions}
+          fileUrl={props.fileUrl}
+          locked={props.locked}
+          placeholder={line ? `${line} What happens? (@ names someone)` : names.length > 1 ? `What happens: ${names[0]} and ${names[1]} face each other (@ names someone)` : `What happens: ${names[0] ?? "they"} stands still, breathing slowly (@ names someone)`}
+        />
+      </div>
       {!props.start.trim() && (
         <div className="flex flex-wrap gap-1.5">
           {EXAMPLES.map((x) => (
@@ -143,7 +145,7 @@ export function ShotRow(props: {
           ))}
         </div>
       )}
-      <div className="flex flex-wrap items-center gap-1.5">
+      <div data-tour="who" className="flex flex-wrap items-center gap-1.5">
         {/* Who takes a thumb dropped from the shelf (in the shot); a chip dragged off it goes out.
             A drop only says in or out (setInShot writes shot.off): nobody moves on the floor.
             Standing someone stays the '+ place' chip or a click on the stage. */}

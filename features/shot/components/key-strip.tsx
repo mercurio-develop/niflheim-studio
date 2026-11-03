@@ -154,7 +154,7 @@ export function KeyStrip(props: { projectId: string; keyframes: Keyframes | null
   const cut = k?.full !== undefined;
 
   return (
-    <div className="flex flex-col gap-3 border-t pt-3">
+    <div data-tour="key-strip" className="flex flex-col gap-3 border-t pt-3">
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm font-medium">Keys</span>
         <span className="min-w-0 flex-1 font-mono text-[11px] text-muted-foreground">

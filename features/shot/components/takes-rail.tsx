@@ -85,7 +85,7 @@ export function TakesRail(props: {
 
   const file = (f: string) => `/api/files/${props.projectId}/${f}`;
   return (
-    <div ref={rail} tabIndex={-1} aria-label="Takes rail" className="flex min-w-0 flex-col gap-3 rounded-lg border p-3 outline-none">
+    <div ref={rail} data-tour="takes-rail" tabIndex={-1} aria-label="Takes rail" className="flex min-w-0 flex-col gap-3 rounded-lg border p-3 outline-none">
       <div className="flex items-center gap-1">
         <span className="min-w-0 flex-1 text-xs text-muted-foreground">Takes</span>
         {n > 0 && (
@@ -145,7 +145,7 @@ export function TakesRail(props: {
             );
           })()}
           <div className="flex flex-wrap gap-1">
-            <Button size="sm" variant={i === picked ? "outline" : "default"} aria-pressed={i === picked} disabled={props.busy || t.draft || i === picked} onClick={() => choose(i)} title={t.draft ? "A draft is not chosen: shoot it full first" : "This take is the shot's: the reel plays it and the next shot starts on its last frame (Enter)"}>
+            <Button data-tour="take-choose" size="sm" variant={i === picked ? "outline" : "default"} aria-pressed={i === picked} disabled={props.busy || t.draft || i === picked} onClick={() => choose(i)} title={t.draft ? "A draft is not chosen: shoot it full first" : "This take is the shot's: the reel plays it and the next shot starts on its last frame (Enter)"}>
               <Check data-icon="inline-start" />
               {i === picked ? "Chosen" : "Choose"}
             </Button>

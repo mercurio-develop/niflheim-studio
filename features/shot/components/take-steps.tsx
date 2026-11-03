@@ -1,14 +1,17 @@
 "use client";
 
-import { Clapperboard, Film, Gauge, Image as ImageIcon, LayoutGrid, Move3d, User } from "lucide-react";
+import { CircleHelp, Clapperboard, Film, Gauge, Image as ImageIcon, LayoutGrid, Move3d, User } from "lucide-react";
+import { useState } from "react";
 import Link from "next/link";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { FadeImage } from "@/components/fade-image";
 import { ImageCard } from "@/components/ui/image-card";
+import { Tour } from "@/components/ui/tour";
 import { LoadingDots } from "@/components/loading-dots";
 import type { Keyframes, ShotKind } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import type { TakeStep } from "../take-steps";
+import { tourFor } from "../take-tours";
 
 const ICON: Record<string, typeof Gauge> = { key1: ImageIcon, clay: Move3d, take: Clapperboard, check: Gauge, sheet: LayoutGrid, end: ImageIcon };
 
@@ -44,7 +47,9 @@ export function TakeSteps(props: {
   onPaintEnd: () => void;
   onRecordMove: () => void;
   onShoot: () => void;
+  onView?: (view: "stage" | "takes") => void; // a tour step shows the 3D stage or the takes first
 }) {
+  const [touring, setTouring] = useState<string | null>(null);
   const file = (f: string) => `/api/files/${props.projectId}/${f}`;
   const camera = props.kind === "camera";
   const by = Object.fromEntries(props.steps.map((s) => [s.id, s])) as Record<string, TakeStep | undefined>;
@@ -64,35 +69,35 @@ export function TakeSteps(props: {
   const action = (s: TakeStep) => {
     if (s.id === "key1")
       return (
-        <Button size="sm" variant={ready("key1") ? "ghost" : "default"} disabled={props.busy} onClick={props.onPaintKey}>
+        <Button data-tour="step-key1" size="sm" variant={ready("key1") ? "ghost" : "default"} disabled={props.busy} onClick={props.onPaintKey}>
           <ImageIcon data-icon="inline-start" />
           {s.state === "todo" ? "Paint key 1" : "Paint again"}
         </Button>
       );
     if (s.id === "clay")
       return (
-        <Button size="sm" variant={ready("clay") ? "ghost" : "default"} disabled={props.busy || !ready("key1")} title={ready("key1") ? undefined : "Paint Key 1 first"} onClick={props.onRecordMove}>
+        <Button data-tour="step-clay" size="sm" variant={ready("clay") ? "ghost" : "default"} disabled={props.busy || !ready("key1")} title={ready("key1") ? undefined : "Paint Key 1 first"} onClick={props.onRecordMove}>
           <Move3d data-icon="inline-start" />
           {ready("clay") ? "Record again" : "Record the move"}
         </Button>
       );
     if (s.id === "end")
       return (
-        <Button size="sm" variant={endPainted ? "ghost" : "default"} disabled={props.busy || !ready("key1")} onClick={props.onPaintEnd}>
+        <Button data-tour="step-end" size="sm" variant={endPainted ? "ghost" : "default"} disabled={props.busy || !ready("key1")} onClick={props.onPaintEnd}>
           <ImageIcon data-icon="inline-start" />
           {endPainted ? "Paint again" : "Paint last key"}
         </Button>
       );
     if (s.id === "sheet")
       return ready("sheet") ? null : (
-        <Link href={`/p/${props.projectId}/character#sheet`} className={buttonVariants({ size: "sm", variant: "default" })}>
+        <Link data-tour="step-sheet" href={`/p/${props.projectId}/character#sheet`} className={buttonVariants({ size: "sm", variant: "default" })}>
           <LayoutGrid data-icon="inline-start" />
           Make it on Person
         </Link>
       );
     if (s.id === "take")
       return (
-        <Button size="sm" disabled={props.busy || !!takeWaits} title={takeWaits ?? undefined} onClick={props.onShoot}>
+        <Button data-tour="step-take" size="sm" disabled={props.busy || !!takeWaits} title={takeWaits ?? undefined} onClick={props.onShoot}>
           {s.state === "running" ? <LoadingDots /> : <Clapperboard data-icon="inline-start" />}
           Shoot {props.count} take{props.count === 1 ? "" : "s"}
         </Button>
@@ -135,11 +140,23 @@ export function TakeSteps(props: {
         {steps.map((s, i) => (
           <ImageCard
             key={s.id}
+            className="group"
             mediaClassName={cn(s.state === "todo" && "border-dashed bg-card/40", s.state === "stale" && "opacity-60")}
             media={
               <div className="relative aspect-video w-full">
                 {s.image ? <FadeImage src={file(s.image)} alt={s.title} className="size-full object-cover" /> : <Icon s={s} />}
                 <span className="absolute top-1.5 left-1.5 flex size-5 items-center justify-center rounded-full bg-background/80 font-mono text-[11px] backdrop-blur">{i + 1}</span>
+                {tourFor(s.id, props.kind).length > 0 && (
+                  <button
+                    type="button"
+                    aria-label={`Show me how: ${s.title}`}
+                    title="Show me how"
+                    onClick={() => setTouring(s.id)}
+                    className="absolute top-1.5 right-1.5 flex size-7 items-center justify-center rounded-full border bg-background/85 text-muted-foreground backdrop-blur transition-opacity hover:text-foreground focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100"
+                  >
+                    <CircleHelp className="size-4" />
+                  </button>
+                )}
               </div>
             }
             title={s.title}
@@ -155,6 +172,12 @@ export function TakeSteps(props: {
         ))}
       </ol>
       {takeWaits && <p className="text-xs text-muted-foreground">Next: {takeWaits.replace(/ first$/, "")}.</p>}
+      {touring && (
+        <Tour
+          steps={tourFor(touring, props.kind).map((t) => ({ target: t.target, title: t.title, body: t.body, before: t.view && (() => props.onView?.(t.view!)) }))}
+          onClose={() => setTouring(null)}
+        />
+      )}
     </section>
   );
 }

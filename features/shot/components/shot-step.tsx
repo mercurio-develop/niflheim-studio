@@ -486,7 +486,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
   const composer = <ShotRow projectId={props.projectId} move={props.move} seconds={props.seconds} sayFor={seconds} locked={locked || running} cast={inShot} subject={subject} onCast={setInShotAction} start={beats.start} onStart={(v) => setBeats((b) => ({ ...b, start: v }))} says={says} onSays={setSays} camera={camera} fileUrl={file} face={face} details={details} guide={`${character ? `the character's sheet${fromKey ? ", with key 1 when the face matches" : ""}` : "the keyframes"}${kindChosen ? ", set by hand" : ""}`} detailsOpen={advanced} onDetailsOpen={setAdvanced} onReset={resetDetails} />;
   // The one Shoot line under the composer: how many takes, what guides them, and Shoot with Draft beside it.
   const shootBar = (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs" role="group" aria-label="Shoot">
+    <div data-tour="shoot-bar" className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs" role="group" aria-label="Shoot">
       <div className="flex items-center gap-1.5" role="radiogroup" aria-label="How many takes" title={cost}>
         <span className="mr-1 text-muted-foreground">Takes</span>
         {[1, 2, 3, 4].map((n) => (
@@ -573,6 +573,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
             onPaintEnd={paintEnd}
             onRecordMove={() => makePart("clay")}
             onShoot={() => generate(count)}
+            onView={(v) => (v === "stage" ? setCenterMode("edit") : (setRightTab("takes"), setPane("takes")))}
           />
           {centerMode === "play" ? (
             <div className="flex flex-col gap-4">
@@ -637,7 +638,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
                         Anchors identity, facial likeness and costume across shots.
                       </span>
                       {props.sheet && (
-                        <label className="mt-0.5 flex items-center gap-1.5 text-xs text-foreground/80 cursor-pointer">
+                        <label data-tour="from-key" className="mt-0.5 flex items-center gap-1.5 text-xs text-foreground/80 cursor-pointer">
                           <input
                             type="checkbox"
                             checked={fromKey}
@@ -721,7 +722,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
             ) : (
               <div id="keyframes" className="flex scroll-mt-6 flex-col gap-2">
                 {!character && (
-                  <label className="flex items-start gap-2 rounded-md border bg-card/40 px-3 py-2 text-xs" title="The clay clip moves the camera; the painted last key also guides the take's last frame">
+                  <label data-tour="end-on-key" className="flex items-start gap-2 rounded-md border bg-card/40 px-3 py-2 text-xs" title="The clay clip moves the camera; the painted last key also guides the take's last frame">
                     <input type="checkbox" checked={endOnKey} disabled={busy} onChange={(e) => setEndOnKey(e.target.checked)} className="mt-0.5 accent-primary" />
                     <span className="flex flex-col gap-0.5">
                       <span className="font-medium text-foreground">End on the last key</span>

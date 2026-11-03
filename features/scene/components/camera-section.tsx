@@ -59,6 +59,7 @@ export function CameraSection(props: {
           {!!props.presets?.length && (
             <>
               <select
+                data-tour="camera-move"
                 aria-label="Shot preset"
                 value={m.preset ?? ""}
                 onChange={(e) => e.target.value && props.onPreset?.(e.target.value, m.side ?? 1)}
@@ -79,16 +80,16 @@ export function CameraSection(props: {
               )}
             </>
           )}
-          <label className="flex h-8 items-center gap-1.5 rounded-md border bg-background/80 px-2 text-xs backdrop-blur" title="Up to 5 s: longer takes drift. A longer moment is two shots.">
+          <label data-tour="camera-length" className="flex h-8 items-center gap-1.5 rounded-md border bg-background/80 px-2 text-xs backdrop-blur" title="Up to 5 s: longer takes drift. A longer moment is two shots.">
             Length
             <input aria-label="Length" type="range" min={2} max={5} step={0.5} value={Math.min(5, m.seconds)} onChange={(e) => set({ seconds: Number(e.target.value) })} className="w-20 accent-primary" />
             <span className="w-8 text-right font-mono text-muted-foreground">{m.seconds} s</span>
           </label>
-          <Button size="sm" variant="outline" onClick={() => props.onPlay(!props.playing)}>
+          <Button data-tour="camera-play" size="sm" variant="outline" onClick={() => props.onPlay(!props.playing)}>
             {props.playing ? <Square data-icon="inline-start" /> : <Play data-icon="inline-start" />}
             {props.playing ? "Stop" : "Play"}
           </Button>
-          <button type="button" aria-pressed={more} aria-expanded={more} className={chip(more)} onClick={() => props.onMore(!more)}>
+          <button type="button" data-tour="camera-more" aria-pressed={more} aria-expanded={more} className={chip(more)} onClick={() => props.onMore(!more)}>
             More
           </button>
           {props.extra}
