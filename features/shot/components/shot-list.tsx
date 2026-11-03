@@ -1,15 +1,14 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import { ArrowLeftRight, BookOpen, Check, Circle, CircleCheck, CircleDot, Link2, LoaderCircle, Pencil, Plus, Sparkles, X } from "lucide-react";
+import { ArrowDown, ArrowLeftRight, ArrowUp, BookOpen, Check, Circle, CircleCheck, CircleDot, Clapperboard, Link2, LoaderCircle, Pencil, Plus, Sparkles, X } from "lucide-react";
+import Link from "next/link";
 import { MOVES, SIZES, type SizeId } from "@/lib/camera";
 import type { Join } from "@/lib/store";
-import { saveReel } from "@/features/reel/actions/reel";
+import { exportReel, saveReel } from "@/features/reel/actions/reel";
 import { cn } from "@/lib/utils";
 import { chainLinks, chainNext, deleteShot, exampleShots, newShot, renameShot, reverseOf, reverseShot, selectShot } from "../actions/shots";
 import { SHOT_TYPES } from "../state";
-import { BoardToggle, FilmBoard, useBoard } from "./film-board";
-import { ChainToggle } from "./shot-chain";
 
 // A shot's row in the Film list: its number comes from the order, one thumb (the chosen take's frames, else key 1)
 // are project files, line is what happens. state: running (its take is shooting), chosen (a take is
@@ -42,10 +41,11 @@ const move = <T extends { id: string }>(list: T[], id: string, to: number) => {
 // centre and its takes the rail), drag a row (or Alt+arrow) to reorder, which is the reel's order too
 // (saveReel, the joins kept by position). + Shot adds one from a size (presets and bare camera moves
 // under More); the active row renames or removes its shot.
-// + Chain next adds the shot after the active one, starting on its take's last frame (B_C on A_B).
-// Reverse, on a close-up of two, adds the same close-up after it on the other one speaking.
-// Board turns the list into the Film board (film-board.tsx): shots x key, take, chosen. Chain shows
-// the shots as linked nodes above the stage (shot-chain.tsx).
+// Next shot from its last frame adds the shot after the active one, starting on its take's last
+// frame (B_C on A_B). Reverse, on a close-up of two, adds the same close-up after it on the other
+// one speaking. Between two rows, how the film goes from one to the next (Cut, Fade, Dip to black,
+// or Diffusion: a short LTX seam from the first's last frame to the second's first); the active
+// row moves up or down. Make the film joins every chosen take, in this order, into one MP4.
 // On an empty Film, Example: they meet fills in four shot rows, beside the link to the workflow.
 // A click on a row also plays it in the centre (onPlay): its chosen take, else key 1.
 const WORKFLOW = "https://github.com/mercurio-develop/niflheim-studio/blob/main/docs/WORKFLOW.md";
@@ -67,13 +67,29 @@ export function ShotList(props: { projectId: string; shots: ShotListRow[]; joins
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const busy = pending || props.locked;
-  const board = useBoard();
   const run = (fn: () => Promise<unknown>) => start(() => fn().then(() => setError(null), (e: Error) => setError(e.message)));
   const [links, setLinks] = useState<Record<string, string>>({});
   const saveOrder = (ids: string[]) => {
     if (ids.join() === props.shots.map((s) => s.id).join()) return;
     run(() => saveReel(props.projectId, { order: ids, joins: props.joins.slice(0, Math.max(0, ids.length - 1)) }));
   };
+  // The joins by position, a fade where none was chosen (as the reel exports them).
+  const joins = order.slice(1).map((_, i) => props.joins[i] ?? "fade");
+  const setJoin = (i: number, j: Join) => run(() => saveReel(props.projectId, { order: order.map((x) => x.id), joins: joins.map((x, k) => (k === i ? j : x)) }));
+  const shift = (id: string, by: -1 | 1) => {
+    const at = order.findIndex((x) => x.id === id);
+    const next = move(order, id, Math.max(0, Math.min(order.length - 1, at + by)));
+    setOrder(next);
+    saveOrder(next.map((x) => x.id));
+  };
+  const chosen = order.filter((s) => s.picked).length;
+  const [made, setMade] = useState(false);
+  const makeFilm = () =>
+    run(async () => {
+      await saveReel(props.projectId, { order: order.map((x) => x.id), joins });
+      await exportReel(props.projectId);
+      setMade(true);
+    });
   useEffect(() => {
     chainLinks(props.projectId).then(setLinks, () => setLinks({}));
   }, [props.projectId, shotKey, props.locked, pending]);
@@ -82,11 +98,6 @@ export function ShotList(props: { projectId: string; shots: ShotListRow[]; joins
     reverseOf(props.projectId).then(setReverse, () => setReverse(null));
   }, [props.projectId, shotKey, props.locked, props.version]);
   const active = props.shots.find((s) => s.active);
-  const nextPair = (() => {
-    const p = active && links[active.id];
-    const n = p ? p.charCodeAt(0) - 64 : 1;
-    return `${String.fromCharCode(65 + n)} → ${String.fromCharCode(66 + n)}`;
-  })();
 
   const cards = (list: { id: string; label: string; line: string }[]) => (
     <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
@@ -111,8 +122,9 @@ export function ShotList(props: { projectId: string; shots: ShotListRow[]; joins
   return (
     <div className="flex flex-col gap-2">
       <ol aria-label="Shots" className="flex flex-col gap-1.5">
-        {order.map((s, i) =>
-          renaming === s.id ? (
+        {order.map((s, i) => (
+          <JoinAnd key={s.id} join={i > 0 ? joins[i - 1] : null} onJoin={(j) => setJoin(i - 1, j)} locked={busy}>
+          {renaming === s.id ? (
             <li key={s.id}>
               <form
                 className="flex items-center gap-1 rounded-md border p-1"
@@ -209,6 +221,16 @@ export function ShotList(props: { projectId: string; shots: ShotListRow[]; joins
                   >
                     <Pencil className="size-3" />
                   </button>
+                  {order.length > 1 && (
+                    <>
+                      <button type="button" aria-label={`Move ${s.name} up`} disabled={busy || i === 0} onClick={() => shift(s.id, -1)} className="rounded p-1 opacity-70 hover:opacity-100 hover:text-foreground disabled:opacity-30">
+                        <ArrowUp className="size-3" />
+                      </button>
+                      <button type="button" aria-label={`Move ${s.name} down`} disabled={busy || i === order.length - 1} onClick={() => shift(s.id, 1)} className="rounded p-1 opacity-70 hover:opacity-100 hover:text-foreground disabled:opacity-30">
+                        <ArrowDown className="size-3" />
+                      </button>
+                    </>
+                  )}
                   {props.shots.length > 1 && (
                     <button
                       type="button"
@@ -223,20 +245,35 @@ export function ShotList(props: { projectId: string; shots: ShotListRow[]; joins
                 </span>
               )}
             </li>
-          ),
-        )}
+          )}
+          </JoinAnd>
+        ))}
       </ol>
+      {/* The film: every chosen take in this order with these joins, one MP4 (Watch Reel plays it). */}
+      <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-card/40 p-2">
+        <button type="button" disabled={busy || !chosen} onClick={makeFilm} title={chosen ? `Join the ${chosen} chosen take${chosen === 1 ? "" : "s"} in this order, with the joins above` : "Choose a take in a shot first"} className="flex items-center gap-1.5 rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground disabled:opacity-50">
+          <Clapperboard className="size-3.5" />
+          Make the film
+        </button>
+        <span className="min-w-0 flex-1 text-[11px] leading-snug text-muted-foreground">
+          {made ? (
+            <>
+              Joining it now. <Link href={`/p/${props.projectId}/export`} className="text-foreground underline underline-offset-2">Watch Reel</Link> plays it when it is done.
+            </>
+          ) : (
+            `${chosen} of ${order.length} shots chosen; a shot with no chosen take is left out.`
+          )}
+        </span>
+      </div>
       <div className="flex flex-wrap items-center gap-1.5">
         <button type="button" disabled={busy} aria-expanded={adding} onClick={() => setAdding(!adding)} className="flex items-center gap-1 rounded-full border border-dashed px-2.5 py-0.5 text-xs text-muted-foreground transition-colors hover:border-ring/60 hover:text-foreground">
           <Plus className="size-3" />
           Shot
         </button>
-        <BoardToggle disabled={busy} />
-        <ChainToggle />
         {active && (
           <button type="button" disabled={busy || !props.hasTake} onClick={() => run(() => chainNext(props.projectId))} title={props.hasTake ? `A new shot after ${active.name} that starts on the last frame of its take` : "Shoot a take first: the next shot starts on its last frame"} className="flex items-center gap-1 rounded-full border border-dashed px-2.5 py-0.5 text-xs text-muted-foreground transition-colors hover:border-ring/60 hover:text-foreground disabled:opacity-50">
             <Link2 className="size-3" />
-            Chain next {nextPair}
+            Next shot from its last frame
           </button>
         )}
         {active && reverse && (
@@ -246,7 +283,6 @@ export function ShotList(props: { projectId: string; shots: ShotListRow[]; joins
           </button>
         )}
       </div>
-      {board && <FilmBoard projectId={props.projectId} version={`${shotKey}|${props.version ?? ""}|${props.hasTake ? 1 : 0}`} locked={props.locked} />}
       {props.empty && (
         <div className="flex flex-wrap items-center gap-1.5">
           <button type="button" disabled={busy} onClick={() => run(() => exampleShots(props.projectId))} title="Four shots on the first two characters: a long shot, a mid shot and two close-ups with their lines" className="flex items-center gap-1 rounded-full border border-dashed px-2.5 py-0.5 text-xs text-muted-foreground transition-colors hover:border-ring/60 hover:text-foreground disabled:opacity-50">
@@ -290,5 +326,39 @@ export function ShotList(props: { projectId: string; shots: ShotListRow[]; joins
       )}
       {error && <p className="text-sm text-destructive">{error}</p>}
     </div>
+  );
+}
+
+// How the film goes from the shot before into this one, above its row; the first row has none.
+const JOINS: { id: Join; label: string; title: string }[] = [
+  { id: "cut", label: "Cut", title: "Straight from one shot to the next" },
+  { id: "fade", label: "Fade", title: "A short crossfade" },
+  { id: "dip", label: "Dip", title: "Fade to black and back in" },
+  { id: "seam", label: "Diffusion", title: "A short generated transition (LTX-2.5, about 40 s to render) from the last frame of the shot before to the first of this one" },
+];
+function JoinAnd(props: { join: Join | null; onJoin: (j: Join) => void; locked?: boolean; children: React.ReactNode }) {
+  return (
+    <>
+      {props.join && (
+        <li role="radiogroup" aria-label="How this shot follows the one before" className="flex items-center gap-1 pl-6">
+          <span aria-hidden className="mr-0.5 h-3 w-px bg-border" />
+          {JOINS.map((j) => (
+            <button
+              key={j.id}
+              type="button"
+              role="radio"
+              aria-checked={props.join === j.id}
+              disabled={props.locked}
+              title={j.title}
+              onClick={() => props.join !== j.id && props.onJoin(j.id)}
+              className={cn("rounded-full border px-1.5 py-px text-[10px] transition-colors", props.join === j.id ? "border-primary bg-primary/15 text-foreground" : "border-transparent text-muted-foreground hover:border-border hover:text-foreground")}
+            >
+              {j.label}
+            </button>
+          ))}
+        </li>
+      )}
+      {props.children}
+    </>
   );
 }
