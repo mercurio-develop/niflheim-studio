@@ -152,33 +152,71 @@ export function ShotList(props: { projectId: string; shots: ShotListRow[]; joins
                 setOrder(next);
                 saveOrder(next.map((x) => x.id));
               }}
-              className={cn("group relative flex items-center gap-2 rounded-md border p-1.5 text-xs transition-colors", s.active ? "border-ring bg-muted" : "text-muted-foreground hover:border-ring/60 hover:text-foreground", dragging === s.id && "opacity-50", !busy && "cursor-grab")}
+              className={cn(
+                "group relative flex h-[52px] items-center gap-2 rounded-md border px-2 py-1 text-xs transition-colors",
+                s.active ? "border-primary/60 bg-muted/70 font-medium" : "text-muted-foreground hover:border-ring/60 hover:text-foreground",
+                dragging === s.id && "opacity-50",
+                !busy && "cursor-grab"
+              )}
             >
-              <span className="w-4 shrink-0 text-center font-mono text-muted-foreground">{i + 1}</span>
-              <button type="button" aria-current={s.active || undefined} disabled={busy} onClick={() => (props.onPlay?.(s.id), !s.active && run(() => selectShot(props.projectId, s.id)))} title={`${s.name}${links[s.id] ? ` · ${links[s.id]}` : ""} (drag, or Alt+↑↓, to move it)`} className="flex min-w-0 flex-1 items-center gap-2 text-left">
-                {/* One thumb: the chosen take, else key 1. The other takes are the versions, in the rail. */}
+              <span className="w-3.5 shrink-0 text-center font-mono text-[11px] text-muted-foreground">{i + 1}</span>
+              <button
+                type="button"
+                aria-current={s.active || undefined}
+                disabled={busy}
+                onClick={() => (props.onPlay?.(s.id), !s.active && run(() => selectShot(props.projectId, s.id)))}
+                title={`${s.name}${links[s.id] ? ` · ${links[s.id]}` : ""} (drag, or Alt+↑↓, to move)`}
+                className="flex min-w-0 flex-1 items-center gap-2 text-left"
+              >
+                {/* One thumb: the chosen take, else key 1. */}
                 {s.chosen || s.key1 ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={file(s.chosen || s.key1!)} alt={s.chosen ? "The chosen take" : ""} className={cn("aspect-[768/448] w-14 shrink-0 rounded-sm border bg-black object-cover", s.chosen && "object-left")} />
+                  <img
+                    src={file(s.chosen || s.key1!)}
+                    alt={s.chosen ? "The chosen take" : ""}
+                    className={cn("h-8 w-14 shrink-0 rounded-sm border bg-black object-cover", s.chosen && "object-left")}
+                  />
                 ) : (
-                  <span aria-label="No key 1 yet" className="aspect-[768/448] w-14 shrink-0 rounded-sm border border-dashed" />
+                  <span aria-label="No key 1 yet" className="h-8 w-14 shrink-0 rounded-sm border border-dashed bg-muted/30" />
                 )}
-                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="flex min-w-0 flex-1 flex-col justify-center gap-0.5">
                   <span className="flex items-center gap-1">
-                    {s.size && <span className="shrink-0 rounded-full border px-1.5 font-mono text-[10px] leading-4">{SIZES.find((x) => x.id === s.size)?.label ?? s.size}</span>}
-                    {links[s.id] && <span className="shrink-0 font-mono text-[10px] opacity-70">{links[s.id]}</span>}
+                    {s.size && (
+                      <span className="shrink-0 rounded-full border border-border/80 px-1.5 py-0 font-mono text-[9px] leading-3 text-muted-foreground">
+                        {SIZES.find((x) => x.id === s.size)?.label ?? s.size}
+                      </span>
+                    )}
+                    {links[s.id] && (
+                      <span className="shrink-0 font-mono text-[9px] text-primary/80">
+                        {links[s.id]}
+                      </span>
+                    )}
                   </span>
-                  <span className={cn("truncate", s.active && "text-foreground")}>{s.line || s.name}</span>
+                  <span className={cn("truncate text-[11px] leading-snug", s.active ? "text-foreground font-medium" : "text-muted-foreground")}>
+                    {s.line || s.name}
+                  </span>
                 </span>
                 <State state={s.state} />
               </button>
               {s.active && (
-                <span className="flex shrink-0 flex-col">
-                  <button type="button" aria-label={`Rename ${s.name}`} disabled={busy} onClick={() => (setName(s.name), setRenaming(s.id))} className="rounded p-0.5 opacity-70 hover:opacity-100">
+                <span className="flex shrink-0 items-center gap-0.5">
+                  <button
+                    type="button"
+                    aria-label={`Rename ${s.name}`}
+                    disabled={busy}
+                    onClick={() => (setName(s.name), setRenaming(s.id))}
+                    className="rounded p-1 opacity-70 hover:opacity-100 hover:text-foreground"
+                  >
                     <Pencil className="size-3" />
                   </button>
                   {props.shots.length > 1 && (
-                    <button type="button" aria-label={`Remove ${s.name}`} disabled={busy} onClick={() => confirm(`Remove ${s.name}? Its takes leave the list.`) && run(() => deleteShot(props.projectId, s.id))} className="rounded p-0.5 opacity-70 hover:opacity-100">
+                    <button
+                      type="button"
+                      aria-label={`Remove ${s.name}`}
+                      disabled={busy}
+                      onClick={() => confirm(`Remove ${s.name}? Its takes leave the list.`) && run(() => deleteShot(props.projectId, s.id))}
+                      className="rounded p-1 opacity-70 hover:opacity-100 hover:text-destructive"
+                    >
                       <X className="size-3" />
                     </button>
                   )}

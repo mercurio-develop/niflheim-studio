@@ -152,6 +152,43 @@ function Mesh(props: { settle?: number; url: string; camera?: StageCamera; fille
     e.stopPropagation();
     props.onFloorDouble([e.point.x, e.point.y, e.point.z]);
   };
+function CameraSync(props: {
+  mode: "home" | "overview" | "free";
+  view: { position: THREE.Vector3; quaternion: THREE.Quaternion; target: THREE.Vector3; fov: number };
+  over: { position: THREE.Vector3; target: THREE.Vector3 };
+}) {
+  const three = useThree();
+  const lastMode = useRef(props.mode);
+
+  useEffect(() => {
+    if (lastMode.current !== props.mode) {
+      lastMode.current = props.mode;
+      const camera = three.camera as THREE.PerspectiveCamera;
+      const controls = three.controls as unknown as { target: THREE.Vector3; update: () => void } | null;
+      if (props.mode === "overview") {
+        camera.position.copy(props.over.position);
+        camera.fov = 50;
+        camera.updateProjectionMatrix();
+        if (controls) {
+          controls.target.copy(props.over.target);
+          controls.update();
+        }
+      } else if (props.mode === "home") {
+        camera.position.copy(props.view.position);
+        camera.quaternion.copy(props.view.quaternion);
+        camera.fov = props.view.fov;
+        camera.updateProjectionMatrix();
+        if (controls) {
+          controls.target.copy(props.view.target);
+          controls.update();
+        }
+      }
+    }
+  }, [props.mode, props.view, props.over, three]);
+
+  return null;
+}
+
   if (props.pose)
     return (
       <>
@@ -160,53 +197,49 @@ function Mesh(props: { settle?: number; url: string; camera?: StageCamera; fille
         {props.children}
       </>
     );
-  if (props.free)
-    return (
-      <>
-        <PerspectiveCamera key="free-camera" makeDefault fov={view.fov} near={0.05} far={view.far * 2} position={view.position} quaternion={view.quaternion} />
-        <primitive object={scene} onDoubleClick={double} />
-        {props.children}
-        <OrbitControls key="free-orbit" makeDefault enableZoom={zoom} target={view.target} minDistance={0.3} maxDistance={view.middle * 4} rotateSpeed={0.4} screenSpacePanning enableDamping />
-      </>
-    );
-  if (props.overview)
-    return (
-      <>
-        <PerspectiveCamera key="over-camera" makeDefault fov={50} near={0.05} far={view.far * 2} position={over.position} />
-        <hemisphereLight args={["#ffffff", "#3a3631", 1.2]} />
-        <primitive object={scene} onDoubleClick={double} />
-        {props.children}
-        <OrbitControls key="over-orbit" makeDefault enableZoom={zoom} target={over.target} maxPolarAngle={Math.PI * 0.48} minDistance={1} maxDistance={view.middle * 4} rotateSpeed={0.5} enableDamping />
-      </>
-    );
+
+  const mode = props.free ? "free" : props.overview ? "overview" : "home";
+
   return (
     <>
-      <PerspectiveCamera key="home-camera" makeDefault fov={view.fov} near={0.05} far={view.far} position={view.position} quaternion={view.quaternion} />
-      {!props.filled && props.look === "painting" && <fog attach="fog" args={[FOG, view.far * 0.225, view.far * 0.525]} />}
+      <PerspectiveCamera
+        makeDefault
+        fov={mode === "overview" ? 50 : view.fov}
+        near={0.05}
+        far={mode === "home" ? view.far : view.far * 2}
+        position={mode === "overview" ? over.position : view.position}
+        quaternion={mode === "home" ? view.quaternion : undefined}
+      />
+      <CameraSync mode={mode} view={view} over={over} />
+      {!props.filled && props.look === "painting" && mode === "home" && (
+        <fog attach="fog" args={[FOG, view.far * 0.225, view.far * 0.525]} />
+      )}
+      {(props.look === "guide" || mode === "overview") && (
+        <hemisphereLight args={["#ffffff", "#3a3631", mode === "overview" ? 1.2 : 1.4]} />
+      )}
       {props.look === "guide" && (
         <>
-          <hemisphereLight args={["#ffffff", "#3a3631", 1.4]} />
           <directionalLight position={[3, 8, 4]} intensity={1.6} />
-          {view.floorY !== null && props.grid !== false && <gridHelper args={[Math.ceil(view.far), Math.ceil(view.far), "#2b2a27", "#2b2a27"]} position={[0, view.floorY + 0.005, 0]} />}
+          {view.floorY !== null && props.grid !== false && (
+            <gridHelper args={[Math.ceil(view.far), Math.ceil(view.far), "#2b2a27", "#2b2a27"]} position={[0, view.floorY + 0.005, 0]} />
+          )}
         </>
       )}
-      <primitive object={scene} onClick={click} onDoubleClick={double} />
+      <primitive object={scene} onClick={mode === "home" ? click : undefined} onDoubleClick={double} />
       {props.children}
       <OrbitControls
-        key="home-orbit"
         makeDefault
-        target={view.target}
-        minAzimuthAngle={azimuth - orbit.yaw}
-        maxAzimuthAngle={azimuth + orbit.yaw}
-        minPolarAngle={polar - orbit.up}
-        maxPolarAngle={polar + orbit.down}
-        // A short push: a filled stage orbits from 0.8 to 1.0 times the middle, so the camera stays
-        // inside the painting's view and never shows the missing backs of the room.
-        minDistance={view.middle * (props.filled ? 0.8 : 0.35)}
-        maxDistance={view.middle * (props.filled ? 1 : 1.1)}
-        rotateSpeed={0.4}
-        enablePan={false}
         enableZoom={zoom}
+        target={mode === "overview" ? over.target : view.target}
+        minAzimuthAngle={mode === "home" ? azimuth - orbit.yaw : undefined}
+        maxAzimuthAngle={mode === "home" ? azimuth + orbit.yaw : undefined}
+        minPolarAngle={mode === "home" ? polar - orbit.up : undefined}
+        maxPolarAngle={mode === "home" ? polar + orbit.down : mode === "overview" ? Math.PI * 0.48 : undefined}
+        minDistance={mode === "home" ? view.middle * (props.filled ? 0.8 : 0.35) : mode === "overview" ? 1 : 0.3}
+        maxDistance={mode === "home" ? view.middle * (props.filled ? 1 : 1.1) : view.middle * 4}
+        rotateSpeed={mode === "overview" ? 0.5 : 0.4}
+        enablePan={mode === "free"}
+        screenSpacePanning={mode === "free"}
         enableDamping
       />
     </>
