@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronLeft, ChevronRight, Columns2, Dices, RotateCcw, Square } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Check, ChevronLeft, ChevronRight, Columns2, Dices, Download, Lock, LockOpen, RotateCcw, Square, Trash2 } from "lucide-react";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { FadeImage } from "@/components/fade-image";
 import { MagneticField } from "@/components/magnetic-field";
-import type { Job, Take, TakeGuide } from "@/lib/store";
+import type { Job, StageOff, Take, TakeGuide } from "@/lib/store";
 import { goodTake } from "@/lib/score";
 import { Compare } from "./compare";
 
@@ -15,6 +15,7 @@ export const guideOf = (t: Take): TakeGuide => t.guide ?? (t.layout ? "layout" :
 const guideLine = (t: Take) => (/^[A-Z]_[A-Z]( |$)/.test(t.keys) ? `chained ${t.keys.split(" ").join(" + ")}` : GUIDES[guideOf(t)]);
 const scoreLine = (t: Take) => (t.score ? (goodTake(t.score, t.frames) ? "steady" : `pops in ${t.score.popins}/${t.frames} frames`) : null);
 const two = (n: number) => String(n).padStart(2, "0");
+const STAGE_OFF: Record<StageOff, string> = { moving: "a moving shot", keys: "the keys were missing or out of date", off: "Start from the first frame was off" };
 // What a take was sent, as it saved it, so turning someone on or off later does not change it: who and
 // what was on the stage (setup.in, the main character first), the pose from its prompt ("They …",
 // "Halfway through, they …"; never the walk) and what guided it.
@@ -32,13 +33,18 @@ export function TakesRail(props: {
   projectId: string;
   takes: Take[];
   picked?: number;
+  shotNo?: number;
   running: React.ReactNode;
   busy: boolean;
   canShoot: boolean;
   error: string | null;
+  pendingChanges?: string[];
+  lockedCamera?: { take: number; sentence: string } | null;
+  onUnlockCamera?: () => void;
   onChoose: (i: number) => void;
   onRecreate: (i: number) => void;
   onTryAgain: (i: number) => void;
+  onDelete?: (i: number) => void;
 }) {
   const { takes, picked } = props;
   const n = takes.length;
@@ -97,6 +103,11 @@ export function TakesRail(props: {
         )}
       </div>
       {props.running}
+      {props.pendingChanges && props.pendingChanges.length > 0 && (
+        <p className="rounded-md border border-border/60 bg-muted/30 px-2 py-1 text-xs text-muted-foreground">
+          Next take: <span className="text-foreground">{props.pendingChanges.join(" · ")}</span>
+        </p>
+      )}
       {t ? (
         <>
           <video key={t.video} src={file(t.video)} controls loop playsInline preload="metadata" className="aspect-[768/448] w-full rounded-md bg-black" />
@@ -120,6 +131,7 @@ export function TakesRail(props: {
               ...(sent.pose ? [["Pose", sent.pose] as [string, string]] : []),
               ...(sent.expression ? [["Expression", sent.expression] as [string, string]] : []),
               ["Guide", guideLine(t)],
+              ...(t.stageOff ? [["First frame", STAGE_OFF[t.stageOff]] as [string, string]] : []),
             ];
             return (
               <dl aria-label={`What take ${two(i + 1)} was sent`} className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 text-xs">
@@ -149,7 +161,31 @@ export function TakesRail(props: {
               <Dices data-icon="inline-start" />
               Try again
             </Button>
+            <a href={file(t.video)} download={`shot-${props.shotNo ?? "shot"}_take-${two(i + 1)}_seed-${t.seed}.mp4`} className={buttonVariants({ variant: "ghost", size: "sm" })} title={`Download take ${two(i + 1)}`}>
+              <Download data-icon="inline-start" />
+              Download
+            </a>
+            {props.onDelete && (
+              <Button size="sm" variant="ghost" disabled={props.busy} onClick={() => confirm(`Delete take ${two(i + 1)}? Its video is removed.`) && props.onDelete!(i)} title={`Delete take ${two(i + 1)}`}>
+                <Trash2 data-icon="inline-start" />
+                Delete
+              </Button>
+            )}
           </div>
+          {props.lockedCamera && (
+            <div className="flex items-start gap-2 rounded-md border border-primary/30 bg-primary/5 p-2 text-xs" role="group" aria-label="Locked camera">
+              <Lock className="mt-0.5 size-3.5 shrink-0 text-primary" />
+              <p className="min-w-0 flex-1 text-muted-foreground">
+                <span className="font-medium text-foreground">Camera locked (Take {props.lockedCamera.take + 1}):</span> {props.lockedCamera.sentence}
+              </p>
+              {props.onUnlockCamera && (
+                <Button size="sm" variant="ghost" disabled={props.busy} onClick={props.onUnlockCamera}>
+                  <LockOpen data-icon="inline-start" />
+                  Unlock
+                </Button>
+              )}
+            </div>
+          )}
           {picked === undefined && <p className="text-xs text-muted-foreground">Not done: choose a take for this shot.</p>}
           <ol aria-label="Every take" className="flex flex-col gap-1">
             {takes.map((x, k) => (

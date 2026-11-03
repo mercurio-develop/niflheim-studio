@@ -2,16 +2,13 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Clapperboard, Dices, Download, Link2, Lock, LockOpen, Play, Plus, Trash2, Video, X } from "lucide-react";
+import { Box, Clapperboard, Dices, Download, Link2, Lock, LockOpen, Play, Plus, Trash2, Video, X } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { FadeImage } from "@/components/fade-image";
 import { LoadingDots } from "@/components/loading-dots";
-import { Section } from "@/components/section";
-import { FogLoader } from "@/features/wizard/components/fog-loader";
 import { JobPoller } from "@/features/wizard/components/job-poller";
-import { RecordLine } from "@/features/wizard/components/job-status";
-import type { Job, Join, Keyframes, Shot, ShotKind, StageOff, TakeSetup } from "@/lib/store";
+import type { Job, Join, Keyframes, Shot, ShotKind, TakeSetup } from "@/lib/store";
 import { goodTake } from "@/lib/score";
 import { addExpression, cancelShot, chainSegments, deleteTake, pickTake, oneShot as oneShotAction, removeExpression, saveBeats, saveLine, inShotNames, setInShot, setShotKind } from "../actions/shot";
 import { clayFrameMax, shootMissing } from "../state";
@@ -45,7 +42,6 @@ const KINDS: { id: ShotKind; label: string; line: string }[] = [
 // What a shot can put in its own sheet: the character's painted expressions and poses, and the
 // scene's assets that have pictures.
 export type SheetChoices = { expressions: { id: string; label: string }[]; poses: { id: string; label: string }[]; props: { id: string; label: string }[] };
-const STAGE_OFF: Record<StageOff, string> = { moving: "a moving shot", keys: "the keys were missing or out of date", off: "Start from the first frame was off" };
 const EXPRESSIONS = ["calm", "smiling", "curious", "worried", "frightened", "angry", "sad", "determined"];
 
 // Step 03: set the shot's camera and walk (decision 0011), make the keyframes, say what the character does; LTX-2.5 shoots the shot's camera move, guided by its
@@ -195,6 +191,7 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
   const chosenTake = props.shot?.picked !== undefined ? takes[props.shot.picked] : undefined;
   const activeKey1 = props.shots.find((s) => s.active)?.key1 ?? null;
   const [centerMode, setCenterMode] = useState<"edit" | "play">(chosenTake ? "play" : "edit");
+  const [rightTab, setRightTab] = useState<"takes" | "assets">("takes");
   const lastTakesLen = useRef(takes.length);
   useEffect(() => {
     if (takes.length > lastTakesLen.current) {
@@ -569,155 +566,63 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
         </div>
         </section>
 
-        <aside aria-label="Takes" {...paneProps("takes", pane, "flex min-w-0 flex-col gap-4 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-(--spacing(24)))] lg:overflow-y-auto")}>
-        <AssetShelf items={inShot} assets={camera?.assets ?? []} carried={carried} mainImage={props.faceRef ?? props.sheet} fileUrl={file} onCast={setInShotAction} locked={locked || running} />
-        <TakesRail
-          projectId={props.projectId}
-          takes={takes}
-          picked={props.shot?.picked}
-          busy={busy}
-          canShoot={canGenerate}
-          error={error}
-          onChoose={(i) => run(() => pickTake(props.projectId, i))}
-          onRecreate={(i) => again(i, takes[i].seed)}
-          onTryAgain={(i) => again(i)}
-          running={
-            running && props.job ? (
-              <PendingTake job={props.job} character={character} waiting={props.keysRunning} expected={expected * count} preview={startsFrom ? file(startsFrom) : undefined} onStop={() => cancelShot(props.projectId)} />
-            ) : null
-          }
-        />
-        <Section id="takes" n="4" tone="bg-tone-cyan" title="Takes" line="Each take is a new video of this shot, so takes differ; every one is kept, checked for things that appear out of nowhere, and yours to download for your editor. Change something above and shoot again: each take says what changed."
-          summary={takes.length ? `${takes.length} take${takes.length === 1 ? "" : "s"}` : "No takes yet"}
-          actions={
-            takes.length > 0 && (
-              <a href={`/api/takes/${props.projectId}`} download className={buttonVariants({ variant: "outline", size: "sm" })} title="Every shot's takes in one zip, named shot-1_take-3_seed-123.mp4">
-                <Download data-icon="inline-start" />
-                Download all takes
-              </a>
-            )
-          }
-          className="nifl-enter"
-          style={{ "--i": 3 } as React.CSSProperties}
-        >
-          <div className="flex flex-col gap-2 border-b pb-3">
-            <p className="text-xs text-muted-foreground">{KINDS.find((x) => x.id === kind)!.line}</p>
-            {character &&
-              (props.sheet ? (
-                <div className="flex flex-col gap-2">
-                  <FadeImage src={file(own?.drawn ?? props.sheet)} alt={own ? "This shot's sheet" : "The character's sheet"} className="aspect-[768/448] w-full shrink-0 rounded border bg-black object-contain" />
-                  <div className="flex min-w-0 flex-col gap-1.5">
-                    <RecordLine projectId={props.projectId} again={`${props.job?.status}${own?.drawn}${props.sheet}`} />
-                    <span className="text-xs text-muted-foreground">{own ? "This shot's sheet, drawn by the last take from its pose, face and @handles" : "The next take draws this shot's sheet from its pose, face and @handles"}</span>
-                  </div>
-                </div>
-              ) : (
-                <p className="text-xs text-destructive">{mainOn ? "Make the character's sheet first: Character, Turnaround, Sheet." : "What this shot is about has no sheet: Camera move takes shoot it from the frames."}</p>
-              ))}
-          </div>
-          {props.shot?.lockedCamera && (
-            <div className="flex items-start gap-2 border-b pb-3 text-xs" role="group" aria-label="Locked camera">
-              <Lock className="mt-0.5 size-3.5 shrink-0 text-primary" />
-              <p className="min-w-0 flex-1 text-muted-foreground">
-                <span className="text-foreground">Camera locked from take {props.shot.lockedCamera.take + 1}</span> (read only): {props.shot.lockedCamera.sentence}
-              </p>
-              <Button size="sm" variant="ghost" disabled={busy} onClick={() => run(() => unlockCamera(props.projectId))}>
-                <LockOpen data-icon="inline-start" />
-                Unlock
-              </Button>
+        <aside aria-label="Takes and Assets" {...paneProps("takes", pane, "flex min-w-0 flex-col gap-4 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-(--spacing(24)))] lg:overflow-y-auto")}>
+          <div className="flex items-center justify-between gap-2 border-b pb-2">
+            <div className="flex items-center gap-1 rounded-full border bg-card/60 p-1 text-xs" role="tablist" aria-label="Right sidebar views">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={rightTab === "takes"}
+                onClick={() => setRightTab("takes")}
+                className={cn("flex items-center gap-1.5 rounded-full px-3 py-1 font-medium transition-colors", rightTab === "takes" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}
+              >
+                <Clapperboard className="size-3.5" />
+                <span>Takes ({takes.length})</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={rightTab === "assets"}
+                onClick={() => setRightTab("assets")}
+                className={cn("flex items-center gap-1.5 rounded-full px-3 py-1 font-medium transition-colors", rightTab === "assets" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}
+              >
+                <Box className="size-3.5" />
+                <span>Assets</span>
+              </button>
             </div>
+            {rightTab === "takes" && takes.length > 0 && (
+              <a href={`/api/takes/${props.projectId}`} download className={buttonVariants({ variant: "ghost", size: "sm" })} title="Download all takes (.zip)">
+                <Download data-icon="inline-start" />
+                Zip
+              </a>
+            )}
+          </div>
+
+          {rightTab === "takes" ? (
+            <TakesRail
+              projectId={props.projectId}
+              takes={takes}
+              picked={props.shot?.picked}
+              shotNo={shotNo}
+              busy={busy}
+              canShoot={canGenerate}
+              error={error}
+              pendingChanges={pendingChanges}
+              lockedCamera={props.shot?.lockedCamera}
+              onUnlockCamera={() => run(() => unlockCamera(props.projectId))}
+              onChoose={(i) => run(() => pickTake(props.projectId, i))}
+              onRecreate={(i) => again(i, takes[i].seed)}
+              onTryAgain={(i) => again(i)}
+              onDelete={(i) => run(() => deleteTake(props.projectId, i))}
+              running={
+                running && props.job ? (
+                  <PendingTake job={props.job} character={character} waiting={props.keysRunning} expected={expected * count} preview={startsFrom ? file(startsFrom) : undefined} onStop={() => cancelShot(props.projectId)} />
+                ) : null
+              }
+            />
+          ) : (
+            <AssetShelf items={inShot} assets={camera?.assets ?? []} carried={carried} mainImage={props.faceRef ?? props.sheet} fileUrl={file} onCast={setInShotAction} locked={locked || running} />
           )}
-          <div className="flex flex-wrap items-center gap-3 border-b pb-3">
-            <span className="text-xs text-muted-foreground">
-              {count} take{count === 1 ? "" : "s"} per Shot, picked beside the Shot button on the picture
-            </span>
-            <span className="font-mono text-[11px] text-muted-foreground">{cost}</span>
-            {last?.setup && (
-              <p className="w-full text-xs text-muted-foreground">
-                {pendingChanges.length ? <>Next take: <span className="text-foreground">{pendingChanges.join(" · ")}</span></> : "Same setup as the last take: a new seed only."}
-              </p>
-            )}
-          </div>
-          {error && <p className="text-sm text-destructive">{error}</p>}
-          <div className="grid gap-4 sm:grid-cols-2">
-            {running && props.job && (
-              <div className="flex flex-col gap-2 rounded-lg border p-2">
-                <div className="relative aspect-[768/448] overflow-hidden rounded-md border">
-                  <FogLoader className="absolute inset-0" message={props.job.detail ?? "Shooting the take"} startedAt={props.job.startedAt} expected={expected * count} onCancel={() => cancelShot(props.projectId)} />
-                </div>
-                {!character && props.keyframes && (
-                  <div className="flex gap-1" aria-label="The frames this take follows">
-                    {props.keyframes.raw.map((r, i) => {
-                      const k = props.keyframes!.keys[i];
-                      return k ? <FadeImage key={r} src={file(k)} alt={`Key ${i + 1}`} className="aspect-[768/448] min-w-0 flex-1 rounded-sm border object-cover" /> : <div key={r} className="nifl-loading aspect-[768/448] min-w-0 flex-1 rounded-sm border" />;
-                    })}
-                  </div>
-                )}
-              </div>
-            )}
-            {[...takes.entries()].reverse().map(([i, t]) => {
-              const before = takes.slice(0, i).reverse().find((x) => x.setup)?.setup;
-              const changed = t.setup && before ? changes(before, t.setup) : [];
-              return (
-                <figure key={t.video} className="flex flex-col gap-2 rounded-lg border p-2">
-                  <video src={file(t.video)} controls loop playsInline preload="metadata" className="aspect-[768/448] w-full rounded-md bg-black" />
-                  {t.strip && (
-                    <div className="flex items-center gap-1.5" title="Frames 0, 30, 60, 90 and 120 beside the face to keep: does the character stay themselves?">
-                      {props.faceRef && <FadeImage src={file(props.faceRef)} alt="The face to keep" className="h-10 w-10 shrink-0 rounded border object-cover" />}
-                      <FadeImage src={file(t.strip)} alt={`Take ${i + 1}, five frames`} className="h-10 min-w-0 flex-1 rounded border object-cover object-left" />
-                    </div>
-                  )}
-                  <figcaption className="flex flex-col gap-1 text-xs text-muted-foreground">
-                    <span className="flex items-center gap-1">
-                      <span className="min-w-0 flex-1">
-                        <span className="font-mono text-foreground">Take {i + 1}</span>
-                        {t.draft && " · draft, half size"}
-                        {/^[A-Z]_[A-Z]( |$)/.test(t.keys) ? ` · chained ${t.keys.split(" ").join(" + ")}` : ` · ${GUIDES[guideOf(t)]}`}
-                        {t.score && (
-                          <span title={`Camera travel ${t.score.travel.toFixed(0)} px of flow; frames where something appears out of nowhere: ${t.score.popins} of ${t.frames}, worst spike ${t.score.worst.toFixed(1)} (steady: at most 10% and under 15)`}>
-                            {" "}· {goodTake(t.score, t.frames) ? "steady" : `something appears out of nowhere in ${t.score.popins} of ${t.frames} frames`}
-                          </span>
-                        )}
-                      </span>
-                      {t.draft && (
-                        <Button size="sm" variant="outline" disabled={!canGenerate} onClick={() => generate(1, t.seed)} title={`Shoot this draft at full size (768x448, full length) with its seed ${t.seed}`}>
-                          <Clapperboard data-icon="inline-start" />
-                          Shoot full
-                        </Button>
-                      )}
-                      {advanced && !t.draft && (
-                      <>
-                      <Button size="sm" variant="ghost" disabled={!canGenerate} onClick={() => generate(1, t.seed)} title={`Shoot again with seed ${t.seed} and what is set now`}>
-                        <Dices data-icon="inline-start" />
-                        Same seed
-                      </Button>
-                      <Button size="sm" variant="ghost" disabled={busy} aria-pressed={props.shot?.lockedCamera?.take === i} onClick={() => run(() => (props.shot?.lockedCamera?.take === i ? unlockCamera(props.projectId) : lockTakeCamera(props.projectId, i)))} title="Keep this take's camera line and move; the next takes change only the action">
-                        {props.shot?.lockedCamera?.take === i ? <Lock data-icon="inline-start" /> : <LockOpen data-icon="inline-start" />}
-                        {props.shot?.lockedCamera?.take === i ? "Locked" : "Lock camera"}
-                      </Button>
-                      </>
-                      )}
-                      <a href={file(t.video)} download={`shot-${shotNo}_take-${i + 1}_seed-${t.seed}.mp4`} className={buttonVariants({ variant: "ghost", size: "sm" })} aria-label={`Download take ${i + 1}`}>
-                        <Download className="size-3.5" />
-                      </a>
-                      <Button size="sm" variant="ghost" disabled={busy} aria-label={`Delete take ${i + 1}`} onClick={() => confirm(`Delete take ${i + 1}? Its video is removed.`) && run(() => deleteTake(props.projectId, i))}>
-                        <Trash2 className="size-3.5" />
-                      </Button>
-                    </span>
-                    {t.stageOff && <span>Key 1 from the stage not used: {STAGE_OFF[t.stageOff]}</span>}
-                    {changed.length > 0 && <span className="text-foreground">{changed.join(" · ")}</span>}
-                    <span className="line-clamp-2" title={t.prompt ?? t.action}>
-                      {t.action}
-                    </span>
-                    <span className="font-mono text-[10px]">seed {t.seed}</span>
-                  </figcaption>
-                </figure>
-              );
-            })}
-          </div>
-          {props.job?.status === "error" && <p className="text-sm text-destructive">The take failed: {props.job.error}</p>}
-          {props.job?.status === "cancelled" && <p className="text-sm text-muted-foreground">Take cancelled; the takes already made are kept.</p>}
-        </Section>
         </aside>
       </div>
       {props.status}
