@@ -41,7 +41,7 @@ export type RunSpec = {
   timeoutMs?: number;
   onSubmit?: (comfyJobId: string) => unknown; // so the job can be cancelled while it runs
   edit?: (graph: Record<string, { class_type: string; inputs: Record<string, unknown> }>) => void; // reshape the graph before it is sent (e.g. one guide per keyframe)
-  check?: boolean; // a picture that came out as noise or one flat colour throws (scripts/broken_picture.py)
+  check?: boolean; // check the picture for noise or a flat frame (scripts/broken_picture.py) and paint it again; default: the graphs in PAINTS
 };
 
 // Local card guard: refuse before queue what cannot run here. Never on Comfy Cloud; never throws
@@ -173,7 +173,31 @@ export async function checkVram(workflow: string, graph?: Graph, peakGb: number 
   refusals.__niflVramRefusal = null;
 }
 
+// The graphs that paint a picture: their result is checked for noise or a flat frame and painted
+// again with new seeds, up to PAINT_TRIES times. Qwen-Image-Edit 2511 on Comfy Cloud overflowed
+// on some inputs and seeds (the troll's back view: 5 noise, the 6th clean); masks are not checked.
+const PAINTS = /^(01_(edit|swap|change|remove|fill|brush|concept)|02_set_(paint|fill)|03_key_(detail|face))\.api\.json$/;
+const PAINT_TRIES = 3;
+
 export async function runWorkflow(spec: RunSpec): Promise<string[]> {
+  if (!(spec.check ?? PAINTS.test(spec.workflow))) return runOnce(spec);
+  for (let n = 1; ; n++) {
+    const files = await runOnce(n === 1 ? spec : await reseeded(spec));
+    const broken = await brokenOf(files);
+    if (!broken) return files;
+    if (n === PAINT_TRIES) throw new Error(`The picture came out as ${broken === "noise" ? "noise" : "one flat colour"} ${PAINT_TRIES} times (the model overflowed): change the words, then try again.`);
+  }
+}
+
+// The same run with a new seed on every node that has one (set after the caller's, so it wins).
+async function reseeded(spec: RunSpec): Promise<RunSpec> {
+  const graph: Graph = spec.graph ? structuredClone(spec.graph) : JSON.parse(await readFile(path.join(/* turbopackIgnore: true */ WORKFLOWS, spec.workflow), "utf8"));
+  spec.edit?.(graph);
+  const seeds = Object.entries(graph).flatMap(([id, n]) => (["seed", "noise_seed"] as const).filter((k) => typeof n.inputs[k] === "number").map((k) => [id, k, Math.floor(Math.random() * 2 ** 31)] as [string, string, unknown]));
+  return { ...spec, set: [...(spec.set ?? []), ...seeds] };
+}
+
+async function runOnce(spec: RunSpec): Promise<string[]> {
   const c = comfy();
   const graph: Graph = spec.graph ? structuredClone(spec.graph) : JSON.parse(await readFile(path.join(/* turbopackIgnore: true */ WORKFLOWS, spec.workflow), "utf8"));
   spec.edit?.(graph);
@@ -203,7 +227,6 @@ export async function runWorkflow(spec: RunSpec): Promise<string[]> {
     files.push(file);
   }
   if (!files.length) files.push(...(await fromHistory(job.id, spec)));
-  if (spec.check) for (const f of files) await assertPicture(f);
   return files;
 }
 
@@ -211,10 +234,13 @@ export async function runWorkflow(spec: RunSpec): Promise<string[]> {
 // sheet's front face and every take was matched to it (troll project, 2026-11-02).
 const run = promisify(execFile);
 const BROKEN_PICTURE = path.join(/* turbopackIgnore: true */ process.cwd(), "scripts", "broken_picture.py");
-async function assertPicture(file: string) {
-  const { stdout } = await run(PYTHON, ["-I", BROKEN_PICTURE, file]);
-  const { broken } = JSON.parse(stdout) as { broken: "noise" | "flat" | null };
-  if (broken) throw new Error(`The picture came out as ${broken === "noise" ? "noise" : "one flat colour"} (the model overflowed): try again, or change the words.`);
+async function brokenOf(files: string[]): Promise<"noise" | "flat" | null> {
+  for (const file of files.filter((f) => /\.(png|jpe?g|webp)$/i.test(f))) {
+    const { stdout } = await run(PYTHON, ["-I", BROKEN_PICTURE, file]);
+    const { broken } = JSON.parse(stdout) as { broken: "noise" | "flat" | null };
+    if (broken) return broken;
+  }
+  return null;
 }
 
 // SaveGLB writes under a "3d" key, which the SDK's outputs leave out. ComfyUI's own history
