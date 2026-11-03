@@ -62,7 +62,7 @@ export function KeyStrip(props: { projectId: string; keyframes: Keyframes | null
   // Who is on (with their pose) and the props changed since the keys were painted: every one paints again.
   const whoChanged = !!k && !!line && !k.prompt.startsWith(line);
   // A key paints again when the words it shows differ from the ones it was painted with, or who did.
-  const stale = (i: number) => (whoChanged && !!k?.keys[i]) || (k?.painted?.[i] != null ? k.painted[i] !== words(shown[i] ?? null) : !!props.beatsChanged && i > 0);
+  const stale = (i: number) => (whoChanged && !!k?.keys[i]) || (k?.painted?.[i] != null ? k.painted[i] !== words(shown[i] ?? null) : !!props.beatsChanged && i > 0 && !!k?.keys[i]);
   // Who is off that key i's Florence line still names (the roster name, as the frame says it).
   const offIn = (i: number) => (k?.keys[i] && k.captions?.[i] ? off.filter((n) => offWords(n).some((w) => says(w, k.captions![i]!))) : []);
   // Shoot stays off while a painted key that will not paint again still shows someone who is off
@@ -274,6 +274,14 @@ export function KeyStrip(props: { projectId: string; keyframes: Keyframes | null
                   <p role="alert" className="text-[11px] leading-snug text-destructive">
                     Shows {shows.join(", ")}, who is off: Shoot waits. Paint it again (the dice) or fix Florence&apos;s line below if it is wrong.
                   </p>
+                )}
+                {i >= 0 && raw && !key && !running && (
+                  <div className="flex items-center gap-1.5">
+                    <Button size="icon-xs" variant="outline" aria-label={`Paint key ${n + 1}`} title="Paint this key from its stage capture" disabled={busy} onClick={() => act(() => rerollKey(props.projectId, i))}>
+                      <Dices />
+                    </Button>
+                    <span className="text-[11px] leading-snug text-muted-foreground">Not painted: this take does not read it</span>
+                  </div>
                 )}
                 {i >= 0 && key && (
                   <>

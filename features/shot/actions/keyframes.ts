@@ -146,8 +146,10 @@ function keyPrompt(p: Project, frame: number, note: string) {
 const Key = z.instanceof(File).refine((f) => f.type === "image/jpeg" && f.size < 900 * 1024, "Each key must be a JPEG under 900 KB.");
 const Note = z.string().trim().max(300);
 
-// The viewer's captures at the key frames, uploaded from the browser; then each is refined.
-export async function saveKeys(id: string, form: FormData, rawNote: unknown, rawDetail: unknown = true) {
+// The viewer's captures at the key frames, uploaded from the browser; then the ones the take reads
+// (rawOnly, keysNeeded; all by default) are refined. The others keep their capture until a chain
+// or the key strip's Paint asks for them (paintKeys).
+export async function saveKeys(id: string, form: FormData, rawNote: unknown, rawDetail: unknown = true, rawOnly?: unknown) {
   const p = await load(id);
   const key = sceneKey(p);
   if (!key) throw new Error("Place the character and choose a camera move first.");
@@ -155,6 +157,7 @@ export async function saveKeys(id: string, form: FormData, rawNote: unknown, raw
   const files = frames.map((_, i) => Key.parse(form.get(`key${i}`)));
   const note = Note.parse(rawNote ?? "");
   const detail = z.boolean().parse(rawDetail);
+  const only = z.array(z.number().int().min(0).max(frames.length - 1)).optional().parse(rawOnly);
   // Checked before anything is written: a key being painted (or its face fixed) holds the lock,
   // and new raws saved under it would wait for a job that never starts.
   if (p.jobs.keyframes?.status === "running") throw new Error("A key is still being painted; wait for it or cancel it first.");
@@ -168,8 +171,23 @@ export async function saveKeys(id: string, form: FormData, rawNote: unknown, raw
   }
   const s = seed();
   await updateProject(id, (q) => void (q.keyframes = { frames, raw, keys: raw.map(() => null), captions: raw.map(() => null), prompt: keyPrompt(q, frames[0], note), note, seed: s, key, at: new Date().toISOString(), detail }));
-  await refine(id, raw.map((_, i) => i));
+  const which = only ?? raw.map((_, i) => i);
+  if (which.length) await refine(id, which);
+  else await updateProject(id, (q) => void notePainted(q)?.());
   done(id);
+}
+
+// The keys not painted yet among these, painted now (a chain's joints, or Paint on the key strip).
+export async function paintKeys(id: string, rawWhich: unknown) {
+  const which = z.array(z.number().int().min(0).max(8)).min(1).parse(rawWhich);
+  const p = await load(id);
+  const k = p.keyframes;
+  if (!k?.raw.length) throw new Error("Make the keyframes first.");
+  if (which.some((i) => !k.raw[i])) throw new Error("No such key.");
+  const missing = which.filter((i) => !k.keys[i]);
+  if (missing.length) await refine(id, missing);
+  done(id);
+  return missing;
 }
 
 // Florence-2-large on the painted key (03_key_caption, about 12 s on Cloud): what is in the frame,
@@ -199,11 +217,14 @@ function beatOf(p: Project, k: Keyframes, i: number) {
 }
 
 // The keys whose picture no longer shows their beat: painted with other words than they show now.
-// Older keys know only the beats all of them were painted with (Keyframes.beats).
-function staleKeys(p: Project) {
+// Older keys know only the beats all of them were painted with (Keyframes.beats). A key never
+// painted (only the keys a take reads are, decision 0016) shows no beat to be stale, unless it is
+// being painted now (painting).
+function staleKeys(p: Project, painting: number[] = []) {
   const k = p.keyframes;
   if (!k) return [];
   return k.raw.map((_, i) => i).filter((i) => {
+    if (!k.keys[i] && !painting.includes(i)) return false;
     const was = k.painted?.[i];
     return was == null ? (k.beats ?? "") !== beatsKey(p) : was !== (beatOf(p, k, i) ?? "");
   });
@@ -213,11 +234,11 @@ function staleKeys(p: Project) {
 function notePainted(q: Project, which: number[] = []) {
   const k = q.keyframes;
   if (!k) return;
-  const stale = new Set(staleKeys(q));
-  k.painted = k.raw.map((_, i) => k.painted?.[i] ?? (stale.has(i) ? null : (beatOf(q, k, i) ?? "")));
+  const stale = new Set(staleKeys(q, which));
+  k.painted = k.raw.map((_, i) => k.painted?.[i] ?? (stale.has(i) || (!k.keys[i] && !which.includes(i)) ? null : (beatOf(q, k, i) ?? "")));
   return () => {
     for (const i of which) k.painted![i] = beatOf(q, k, i) ?? "";
-    k.beats = staleKeys(q).length ? "" : beatsKey(q);
+    k.beats = staleKeys(q, which).length ? "" : beatsKey(q);
   };
 }
 // The beat, said of the one it is about (the subject, first on); a thing has no pose, hands or face.

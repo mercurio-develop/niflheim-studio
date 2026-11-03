@@ -25,6 +25,7 @@ import { lockTakeCamera, unlockCamera } from "../actions/camera-lock";
 import { PickThumb, ShotFrameContext, type CameraBridge } from "./shot-camera";
 import type { Detail } from "./composer";
 import { ModelPrompt } from "./model-prompt";
+import { cn } from "@/lib/utils";
 import type { PromptParts } from "../ingredients";
 import { MakeAll } from "@/features/reel/components/make-all";
 import { GUIDES, guideOf, PendingTake, TakesRail } from "./takes-rail";
@@ -204,7 +205,8 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
   const shotNo = props.shots.findIndex((s) => s.active) + 1;
   // Start -> End chaining in this shot: its keys A -> B (-> C -> D) shot as A_B, B_C, C_D, each
   // starting on the last frame of the one before, stitched into one take (chainSegments).
-  const chainKeys = props.ready ? props.keyframes!.keys.filter((k): k is string => !!k).slice(0, 8) : [];
+  // The key slots: a joint not painted yet shows its capture and is painted when the chain is shot.
+  const chainKeys = props.ready ? props.keyframes!.raw.map((_, i) => i).slice(0, 8) : [];
   const [chainLen, setChainLen] = useState(2);
   const chain = chainKeys.slice(0, Math.min(chainLen, chainKeys.length));
   const letter = (i: number) => String.fromCharCode(65 + i);
@@ -301,8 +303,8 @@ export function ShotStep(props: { projectId: string; keyframes: Keyframes | null
             {chain.map((k, i) => (
               <span key={k} className="flex items-center gap-1.5">
                 {i > 0 && <span className="text-xs text-muted-foreground">→</span>}
-                <span className="relative">
-                  <FadeImage src={file(k)} alt={`Key ${i + 1}`} className="h-8 w-14 rounded-sm border object-cover" />
+                <span className="relative" title={props.keyframes!.keys[k] ? undefined : "Not painted yet: painted when the chain is shot"}>
+                  <FadeImage src={file(props.keyframes!.keys[k] ?? props.keyframes!.raw[k])} alt={`Key ${i + 1}`} className={cn("h-8 w-14 rounded-sm border object-cover", !props.keyframes!.keys[k] && "opacity-50")} />
                   <span className="absolute top-0 left-0 rounded-br-sm bg-background/80 px-1 font-mono text-[10px]">{letter(i)}</span>
                 </span>
               </span>

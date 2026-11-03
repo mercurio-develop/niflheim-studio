@@ -14,12 +14,12 @@ import { takeProblem } from "@/lib/job-sheet";
 import { allShots, getProject, projectDir, updateProject, type Project, type Take, type TakeScore, type TakeSetup, type TakeGuide, type StageOff } from "@/lib/store";
 import { shotPlace } from "@/features/scene/prompt";
 import { DEFAULT_NEGATIVE, draftFrame, draftLength, END_NEW_POSE_STRENGTH, END_STRENGTH, halveGraph, middleImageNode, shapeShot } from "../graph";
-import { asShot, beatsStale, keysProblem, subjectOf, suggestedKind } from "../state";
+import { asShot, beatsStale, keysNeeded, keysProblem, subjectOf, suggestedKind } from "../state";
 import { addHandleImages, addIngredients, castNames, chainPairs, HANDLE_NODE, resolveHandles, firstAndLastKeys, firstKeyOnly, figureNouns, namedCaptions, sheetOnly, SHEET_FRAMES, SHEET_NODE, sheetPrompt, shortName, slug, whoOf, withSheet, joinParts, videoOf, type PromptParts } from "../ingredients";
 import { expressionCell, faceFixable, matchFace } from "../face";
 import { renderSheet } from "@/features/turnaround/sheet";
 import { PYTHON } from "@/lib/python";
-import { repaintKeys, saveKeys } from "./keyframes";
+import { paintKeys, repaintKeys, saveKeys } from "./keyframes";
 import { saveClay } from "./layout";
 
 const abs = (id: string, f: string) => path.join(projectDir(id), f);
@@ -374,9 +374,11 @@ export async function oneShot(id: string, form: FormData, raw: unknown) {
   if (p.jobs.shot?.status === "running") throw new Error("A take is still being shot; wait for it or cancel it first.");
   // The expression first, so the keys painted for this shoot match their faces to it (face.ts).
   await updateProject(id, (q) => void (q.shot = { negative: DEFAULT_NEGATIVE, takes: [], ...q.shot, beats: input.beats, action: input.action, expression: input.expression }));
-  if (form.has("key0")) await saveKeys(id, form, p.keyframes?.note ?? "", true);
+  // Only the keys this take reads are painted (keysNeeded, decision 0016); the rest keep their capture.
+  const clay = form.has("f0") && (p.shot?.kind ?? suggestedKind(p)) === "camera";
+  if (form.has("key0")) await saveKeys(id, form, p.keyframes?.note ?? "", true, keysNeeded(p, { fromKey: input.fromKey, toKey: input.toKey, clay, n: keyFrames(p.camera).length }));
   // A character take is guided by the sheet and Key 1: no clay clip is joined for it.
-  if (form.has("f0") && (p.shot?.kind ?? suggestedKind(p)) === "camera") await saveClay(id, form);
+  if (clay) await saveClay(id, form);
   const q = form.has("key0") ? null : await getProject(id);
   if (q && beatsStale(q) && ((q.shot?.kind ?? suggestedKind(q)) === "camera" || input.fromKey)) await repaintKeys(id);
   // Stop after the keyframes: they are painted (as their own job) for you to check before shooting.
@@ -406,8 +408,9 @@ async function shot(id: string, input: ReturnType<typeof Input.parse>, wait: boo
   const first = await getProject(id);
   if (!first) throw new Error("Project not found.");
   if (!first.camera) throw new Error("Choose a camera move first.");
-  // Keys guide every take but a character take from the sheet alone; they must be today's.
-  const problem = keysProblem(first);
+  // Keys guide every take but a character take from the sheet alone; the ones it reads must be today's.
+  const need = (q: Project) => keysNeeded(q, { fromKey, toKey: input.toKey });
+  const problem = keysProblem(first, need(first));
   if (!wait && problem && ((first.shot?.kind ?? suggestedKind(first)) === "camera" || fromKey)) throw new Error(problem);
   await updateProject(id, (q) => void (q.shot = { takes: [], ...q.shot, action, beats: rawBeats, negative, expression }));
   await startJob(id, "shot", async (ctx) => {
@@ -417,14 +420,14 @@ async function shot(id: string, input: ReturnType<typeof Input.parse>, wait: boo
   if (before?.camera && (before.shot?.kind ?? suggestedKind(before)) === "character") {
     await ctx.progress("Drawing the shot's sheet");
     await ownSheet(id, before, rawBeats);
-    if (fromKey && !keysProblem(before)) await keyFace(id, before, ctx);
+    if (fromKey && !keysProblem(before, need(before))) await keyFace(id, before, ctx);
     if (!(await ctx.alive())) return;
   }
   const p = await getProject(id);
   if (!p?.camera) throw new Error("Choose a camera move first.");
   const k = p.keyframes;
   const kind = p.shot?.kind ?? suggestedKind(p);
-  const late = keysProblem(p);
+  const late = keysProblem(p, need(p));
   if (late && (kind === "camera" || fromKey)) throw new Error(late);
   const lacking = await takeProblem(asShot(p), kind);
   if (lacking) throw new Error(lacking);
@@ -527,9 +530,10 @@ async function shot(id: string, input: ReturnType<typeof Input.parse>, wait: boo
 // take held at both ends beside the sheet (firstAndLastKeys). B_C starts on A_B's own last frame (its
 // PNG, never its latent), held at full strength, so the seam has nothing to blend; reel.py's chain
 // join drops that repeated frame. The segments and chain.mp4 stay in shot/chain/<stamp>/; the chain
-// becomes one take. beats: one per segment, the last one for the rest.
+// becomes one take. beats: one per segment, the last one for the rest. keys: the key indices; the
+// joints not painted yet (only the keys a take reads are, decision 0016) are painted first.
 const Chain = z.object({
-  keys: z.array(z.string().trim().min(1).max(300)).min(2).max(8),
+  keys: z.array(z.number().int().min(0).max(8)).min(2).max(8),
   beats: z.array(BeatSet).min(1).max(7),
   expression: z.string().trim().max(60).optional(),
   seed: z.number().int().min(0).max(2 ** 31).optional(),
@@ -541,18 +545,23 @@ export async function chainSegments(id: string, raw: unknown) {
   if (!p.camera) throw new Error("Choose a camera move first.");
   if (p.jobs.shot?.status === "running") throw new Error("A take is still being shot; wait for it or cancel it first.");
   const dir = projectDir(id);
-  const keys = input.keys.map((f) => {
-    const file = path.resolve(dir, f);
-    if (!file.startsWith(dir + path.sep) || !file.endsWith(".png")) throw new Error(`Not a key of this project: ${f}`);
-    return file;
-  });
-  await Promise.all(keys.map((f) => access(f).catch(() => { throw new Error(`No such key: ${path.relative(dir, f)}`); })));
+  if (input.keys.some((i) => !p.keyframes?.raw[i])) throw new Error("No such key: make the keyframes first.");
+  const missing = await paintKeys(id, input.keys);
   const expression = input.expression || undefined;
   const seed = input.seed ?? Math.floor(Math.random() * 2 ** 31);
-  const segments = chainPairs(keys);
+  const names = chainPairs(input.keys);
   const beatsAt = (i: number) => input.beats[Math.min(i, input.beats.length - 1)];
-  const action = segments.map((s, i) => `${s.name}: ${beatsAt(i).start}`).join("; ");
+  const action = names.map((s, i) => `${s.name}: ${beatsAt(i).start}`).join("; ");
   await startJob(id, "shot", async (ctx) => {
+    if (missing.length) {
+      await ctx.progress("Painting the joints");
+      if (!(await settled(id, ctx))) return;
+    }
+    const painted = (await getProject(id))?.keyframes?.keys ?? [];
+    const keys = input.keys.map((i) => painted[i] && abs(id, painted[i]!));
+    if (keys.some((f) => !f)) throw new Error("A joint was not painted; paint it on the key strip and try again.");
+    await Promise.all(keys.map((f) => access(f!).catch(() => { throw new Error(`No such key: ${path.relative(dir, f!)}`); })));
+    const segments = chainPairs(keys as string[]);
     const before = await getProject(id);
     if (before?.camera) {
       await ctx.progress("Drawing the shot's sheet");
@@ -610,7 +619,7 @@ export async function chainSegments(id: string, raw: unknown) {
       const take = { video: path.relative(dir, video), action, seed, frames, keys: segments.map((s) => s.name).join(" "), seconds: Math.round((frames - 1) / 24), at: new Date().toISOString(), score, prompt: prompts.join("\n\n"), kind: "character" as const, strip: strip && path.relative(dir, strip), setup };
       r.shot = { action, negative: DEFAULT_NEGATIVE, ...r.shot, takes: [...(r.shot?.takes ?? []), take] };
     });
-  }, `Shooting ${segments.map((s) => s.name).join(", ")}`);
+  }, `Shooting ${names.map((s) => s.name).join(", ")}`, missing.length ? ["keyframes"] : []);
   done(id);
 }
 

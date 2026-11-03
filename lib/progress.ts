@@ -177,7 +177,7 @@ function shotState(p: Project): StepState {
   const hasTakes = !!p.shot?.takes.length;
   if (!hasTakes && !k?.keys.length) return "todo";
   const key = sceneKey(p);
-  const keysOld = !k?.keys.length || !k.keys.every(Boolean) || !key || k.key !== key || (!!p.camera && (k.full ?? k.frames.at(-1)) !== frameCount(p.camera.seconds) - 1);
+  const keysOld = !k?.keys.length || !k.keys[0] || !key || k.key !== key || (!!p.camera && (k.full ?? k.frames.at(-1)) !== frameCount(p.camera.seconds) - 1);
   const sheetOld = !!p.sheet?.source && p.sheet.source !== characterImage(p);
   if (sceneState(p) !== "done" || keysOld || sheetOld) return "stale";
   return p.shot?.takes.length ? "done" : "todo";
