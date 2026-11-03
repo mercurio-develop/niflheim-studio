@@ -7,7 +7,7 @@ export type TourScript = { target: string; title: string; body: string; view?: "
 
 const KEY_CAMERA: TourScript = [
   { target: "stage-viewer", view: "stage", title: "Frame the shot", body: "This is your stage in 3D. Drag to look around; what you see here is what Key 1 is painted from." },
-  { target: "camera-more", view: "stage", title: "Framing and the move", body: "More opens the camera: who it is aimed at, the framing (Long, Mid, Close-up), the height and the move." },
+  { target: "camera-more", view: "stage", title: "Framing and the move", body: "Camera opens its settings: who it is aimed at, the framing (Long, Mid, Close-up), the height and the move." },
   { target: "who", title: "Who is in the shot", body: "Each chip is someone or something on the stage. Untick one to leave them out of the key and the take." },
   { target: "step-key1", title: "Paint key 1", body: "Draws the stage at frame 0 and paints it in your style, about 2 minutes. Paint again whenever the framing or who is in it changes." },
   { target: "key-strip", title: "Change a key", body: "Under the stage: Repaint (the dice) paints a key again, Replace puts your own picture or another shot's last frame in it, Swap trades the first and last key." },
@@ -17,7 +17,7 @@ const MOVE: TourScript = [
   { target: "camera-move", view: "stage", title: "Pick a move", body: "A preset sets the framing and the move in one click; By hand lets you drag the camera path from above." },
   { target: "camera-length", view: "stage", title: "How long", body: "Up to 5 seconds: longer takes drift. A longer moment is two shots." },
   { target: "camera-play", view: "stage", title: "Play it", body: "Flies the camera along the move so you can check it before recording." },
-  { target: "camera-more", view: "stage", title: "Moments", body: "Under More, moments put the character somewhere else or in another pose along the move." },
+  { target: "camera-more", view: "stage", title: "Moments", body: "Under Camera, moments put the character somewhere else or in another pose along the move." },
   { target: "step-clay", title: "Record the move", body: "Renders every frame of the move from the grey stage (the clay clip). The take follows it frame by frame." },
 ];
 

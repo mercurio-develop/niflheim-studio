@@ -222,7 +222,7 @@ export function ShotRow(props: {
         </PopChip>
         <PopChip {...opener("camera")} on={!!preset} label={`Camera · ${cameraLabel}`} title="Camera" disabled={props.locked || !props.camera?.ready}>
           <CameraTiles thumbs={thumbs} value={preset?.id} onPick={(id) => (props.camera?.apply(id), setOpen(null))} />
-          <span className="text-muted-foreground">The move by hand, its length and moments are on the picture (More).</span>
+          <span className="text-muted-foreground">The move by hand, its length and moments are on the picture (Camera).</span>
         </PopChip>
         <PopChip {...opener("says")} on={!!props.says.text.trim()} label={props.says.text.trim() && speaker ? `${speaker.name}: “${props.says.text.trim()}”` : "Says · nothing"} title="Says" disabled={props.locked || !speakers.length}>
           <select aria-label="Who says the line" value={speaker?.id ?? ""} onChange={(e) => props.onSays({ who: e.target.value, text: props.says.text })} className="h-8 rounded-md border bg-background px-2 text-xs">

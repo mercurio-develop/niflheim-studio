@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import { Play, Square, TriangleAlert } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Play, SlidersHorizontal, Square, TriangleAlert } from "lucide-react";
 import { FOCUS, FPS, FRAMINGS, MOVES, SIZES, crossWalk, frameCount, type CameraMove, type Subject, type Vec } from "@/lib/camera";
 import { saveCamera } from "../actions/camera";
 import { chip } from "./chip";
+import { cn } from "@/lib/utils";
 
 // The camera move on the shot's picture. The bar holds the preset, the length, Play and More (and
 // what the page hands it, Shot); More opens framing, move, walk, distance, height, Around, Focus
@@ -59,42 +59,48 @@ export function CameraSection(props: {
         // Only its controls take clicks: the row's empty left part lies over the view and shading
         // pill (Fly, Painting, Clay), which it used to cover.
         <div className="pointer-events-none absolute top-3 right-3 left-44 z-20 flex flex-wrap items-center justify-end gap-2 [&>*]:pointer-events-auto">
-          {!!props.presets?.length && (
-            <>
-              <select
-                data-tour="camera-move"
-                aria-label="Shot preset"
-                value={m.preset ?? ""}
-                onChange={(e) => e.target.value && props.onPreset?.(e.target.value, m.side ?? 1)}
-                title={preset ? preset.line : size ? `${size.line} Pick a preset to start from one.` : "Set by hand (More). Pick a shot to start again from a preset."}
-                className="h-8 rounded-md border bg-background/80 px-2 text-xs backdrop-blur"
-              >
-                {m.preset === undefined && <option value="">{size ? size.label : "By hand"}</option>}
-                {props.presets.map((x) => (
-                  <option key={x.id} value={x.id}>
-                    {x.label}
-                  </option>
-                ))}
-              </select>
-              {preset?.actor === "across" && (
-                <button type="button" aria-label="Walk the other way" className={chip(false)} onClick={() => props.onPreset?.(preset.id, m.side === -1 ? 1 : -1)}>
-                  {m.side === -1 ? "← walks left" : "walks right →"}
-                </button>
-              )}
-            </>
-          )}
-          <label data-tour="camera-length" className="flex h-8 items-center gap-1.5 rounded-md border bg-background/80 px-2 text-xs backdrop-blur" title="Up to 5 s: longer takes drift. A longer moment is two shots.">
-            Length
-            <input aria-label="Length" type="range" min={2} max={5} step={0.5} value={Math.min(5, m.seconds)} onChange={(e) => set({ seconds: Number(e.target.value) })} className="w-20 accent-primary" />
-            <span className="w-8 text-right font-mono text-muted-foreground">{m.seconds} s</span>
-          </label>
-          <Button data-tour="camera-play" size="sm" variant="outline" onClick={() => props.onPlay(!props.playing)}>
-            {props.playing ? <Square data-icon="inline-start" /> : <Play data-icon="inline-start" />}
-            {props.playing ? "Stop" : "Play"}
-          </Button>
-          <button type="button" data-tour="camera-more" aria-pressed={more} aria-expanded={more} className={chip(more)} onClick={() => props.onMore(!more)}>
-            More
-          </button>
+          {/* The camera's own controls in one glass pill, the same as the view and shading one on the left. */}
+          <div className="flex flex-wrap items-center gap-1 rounded-full border bg-background/80 p-1 text-xs shadow-sm backdrop-blur">
+            {!!props.presets?.length && (
+              <>
+                <select
+                  data-tour="camera-move"
+                  aria-label="Shot preset"
+                  value={m.preset ?? ""}
+                  onChange={(e) => e.target.value && props.onPreset?.(e.target.value, m.side ?? 1)}
+                  title={preset ? preset.line : size ? `${size.line} Pick a preset to start from one.` : "Set by hand (Camera). Pick a shot to start again from a preset."}
+                  className="h-7 max-w-36 rounded-full bg-transparent px-2.5 text-xs font-medium hover:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {m.preset === undefined && <option value="">{size ? size.label : "By hand"}</option>}
+                  {props.presets.map((x) => (
+                    <option key={x.id} value={x.id}>
+                      {x.label}
+                    </option>
+                  ))}
+                </select>
+                {preset?.actor === "across" && (
+                  <button type="button" aria-label="Walk the other way" className="h-7 rounded-full px-2.5 text-muted-foreground hover:text-foreground" onClick={() => props.onPreset?.(preset.id, m.side === -1 ? 1 : -1)}>
+                    {m.side === -1 ? "← walks left" : "walks right →"}
+                  </button>
+                )}
+                <span aria-hidden className="h-3.5 w-px bg-border/70" />
+              </>
+            )}
+            <label data-tour="camera-length" className="flex h-7 items-center gap-1.5 px-2 text-muted-foreground" title="Up to 5 s: longer takes drift. A longer moment is two shots.">
+              Length
+              <input aria-label="Length" type="range" min={2} max={5} step={0.5} value={Math.min(5, m.seconds)} onChange={(e) => set({ seconds: Number(e.target.value) })} className="w-16 accent-primary" />
+              <span className="w-7 text-right font-mono text-foreground">{m.seconds} s</span>
+            </label>
+            <span aria-hidden className="h-3.5 w-px bg-border/70" />
+            <button type="button" data-tour="camera-play" onClick={() => props.onPlay(!props.playing)} className={cn("flex h-7 items-center gap-1 rounded-full px-2.5 font-medium transition-colors", props.playing ? "bg-primary text-primary-foreground" : "hover:bg-card")}>
+              {props.playing ? <Square className="size-3.5" /> : <Play className="size-3.5" />}
+              {props.playing ? "Stop" : "Play"}
+            </button>
+            <button type="button" data-tour="camera-more" aria-pressed={more} aria-expanded={more} onClick={() => props.onMore(!more)} className={cn("flex h-7 items-center gap-1 rounded-full px-2.5 font-medium transition-colors", more ? "bg-primary/20 text-primary" : "text-muted-foreground hover:text-foreground")}>
+              <SlidersHorizontal className="size-3.5" />
+              Camera
+            </button>
+          </div>
           {props.extra}
         </div>
       )}
